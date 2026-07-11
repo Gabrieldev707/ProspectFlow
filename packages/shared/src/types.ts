@@ -201,22 +201,31 @@ export interface CompanyDiscoveryJobData {
   organizationId: string;
 }
 
+/**
+ * runToken identifies one execution of a search (derived from startedAt).
+ * It makes per-company job ids deterministic WITHIN a run — a retried
+ * discovery job re-adds the same ids and BullMQ dedupes them — while a
+ * user-triggered re-run gets fresh ids and processes again.
+ */
 export interface CompanyEnrichmentJobData {
   searchId: string;
   companyId: string;
   organizationId: string;
+  runToken?: string;
 }
 
 export interface WebsiteAnalysisJobData {
   companyId: string;
   organizationId: string;
   searchId?: string;
+  runToken?: string;
 }
 
 export interface OpportunityScoringJobData {
   companyId: string;
   organizationId: string;
   searchId?: string;
+  runToken?: string;
 }
 
 export interface AIAnalysisJobData {
@@ -230,4 +239,5 @@ export interface AIAnalysisJobData {
 export interface SearchFinalizationJobData {
   searchId: string;
   organizationId: string;
+  runToken?: string;
 }

@@ -1,3 +1,5 @@
+import { OpportunityStatus } from "./enums.js";
+
 /** BullMQ queue names. Single source of truth for api (producers) and worker (consumers). */
 export const QUEUES = {
   COMPANY_DISCOVERY: "company-discovery",
@@ -36,6 +38,33 @@ export const JOB_DEFAULTS = {
 } as const;
 
 export const API_PREFIX = "/api/v1";
+
+/** Ordered funnel stages — shared by the CRM board, the dashboard funnel and the UI. */
+export const FUNNEL_STATUS_ORDER: OpportunityStatus[] = [
+  OpportunityStatus.NEW,
+  OpportunityStatus.REVIEWED,
+  OpportunityStatus.CONTACT_READY,
+  OpportunityStatus.CONTACTED,
+  OpportunityStatus.REPLIED,
+  OpportunityStatus.MEETING,
+  OpportunityStatus.PROPOSAL,
+  OpportunityStatus.WON,
+  OpportunityStatus.LOST
+];
+
+/** Human labels (pt-BR) — single source for API activity titles and web UI. */
+export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
+  NEW: "Nova",
+  REVIEWED: "Analisada",
+  CONTACT_READY: "Pronta para contato",
+  CONTACTED: "Contatada",
+  REPLIED: "Respondeu",
+  MEETING: "Reunião",
+  PROPOSAL: "Proposta",
+  WON: "Ganha",
+  LOST: "Perdida",
+  ARCHIVED: "Arquivada"
+};
 
 /** Shown in the UI next to outreach features (spec section 23). */
 export const RESPONSIBLE_USE_NOTICE =
