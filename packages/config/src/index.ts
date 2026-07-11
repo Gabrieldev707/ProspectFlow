@@ -1,0 +1,76 @@
+import { z } from "zod";
+
+/**
+ * Central environment configuration for server-side apps (api and worker).
+ * Never import this package from the frontend.
+ */
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+
+  DATABASE_URL: z
+    .string()
+    .default("postgresql://postgres:postgres@localhost:5432/prospectflow"),
+  REDIS_URL: z.string().default("redis://localhost:6379"),
+
+  API_PORT: z.coerce.number().int().positive().default(3333),
+  WEB_PORT: z.coerce.number().int().positive().default(5173),
+
+  JWT_SECRET: z.string().min(1).default("change-me"),
+  JWT_REFRESH_SECRET: z.string().min(1).default("change-me-too"),
+  JWT_EXPIRES_IN: z.string().default("15m"),
+  JWT_REFRESH_EXPIRES_IN: z.string().default("30d"),
+
+  PLACES_PROVIDER: z.enum(["mock", "google"]).default("mock"),
+  GOOGLE_PLACES_API_KEY: z.string().optional().default(""),
+
+  AI_PROVIDER: z.enum(["mock", "openai"]).default("mock"),
+  OPENAI_API_KEY: z.string().optional().default(""),
+  OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
+
+  WEB_URL: z.string().default("http://localhost:5173"),
+  API_URL: z.string().default("http://localhost:3333"),
+  CORS_ORIGIN: z.string().default("http://localhost:5173"),
+
+  MAX_SEARCH_RESULTS: z.coerce.number().int().positive().default(100),
+  MAX_WEBSITE_RESPONSE_BYTES: z.coerce.number().int().positive().default(3_000_000),
+  WEBSITE_ANALYSIS_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000)
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+let cachedEnv: Env | null = null;
+
+export function loadEnv(overrides: Partial<Record<string, string>> = {}): Env {
+  if (cachedEnv && Object.keys(overrides).length === 0) {
+    return cachedEnv;
+  }
+
+  const parsed = envSchema.safeParse({ ...process.env, ...overrides });
+
+  if (!parsed.success) {
+    const issues = parsed.error.issues
+      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+      .join("; ");
+    throw new Error(`Invalid environment configuration: ${issues}`);
+  }
+
+  const env = parsed.data;
+
+  if (env.NODE_ENV === "production") {
+    if (env.JWT_SECRET === "change-me" || env.JWT_REFRESH_SECRET === "change-me-too") {
+      throw new Error(
+        "JWT_SECRET and JWT_REFRESH_SECRET must be set to strong values in production"
+      );
+    }
+  }
+
+  if (Object.keys(overrides).length === 0) {
+    cachedEnv = env;
+  }
+
+  return env;
+}
+
+export function resetEnvCache(): void {
+  cachedEnv = null;
+}

@@ -1,0 +1,133 @@
+/**
+ * Domain enums shared between api, worker and web.
+ * Kept independent from Prisma so the frontend never imports the database client.
+ */
+
+export const SearchStatus = {
+  DRAFT: "DRAFT",
+  QUEUED: "QUEUED",
+  RUNNING: "RUNNING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED",
+  CANCELLED: "CANCELLED"
+} as const;
+export type SearchStatus = (typeof SearchStatus)[keyof typeof SearchStatus];
+
+export const OpportunityPriority = {
+  LOW: "LOW",
+  MEDIUM: "MEDIUM",
+  HIGH: "HIGH",
+  VERY_HIGH: "VERY_HIGH"
+} as const;
+export type OpportunityPriority =
+  (typeof OpportunityPriority)[keyof typeof OpportunityPriority];
+
+export const RecommendedService = {
+  LANDING_PAGE: "LANDING_PAGE",
+  INSTITUTIONAL_WEBSITE: "INSTITUTIONAL_WEBSITE",
+  E_COMMERCE: "E_COMMERCE",
+  CATALOG: "CATALOG",
+  BOOKING_SYSTEM: "BOOKING_SYSTEM",
+  CRM: "CRM",
+  CUSTOM_SYSTEM: "CUSTOM_SYSTEM",
+  REAL_ESTATE_SYSTEM: "REAL_ESTATE_SYSTEM",
+  CLINIC_SYSTEM: "CLINIC_SYSTEM",
+  AUTOMATION: "AUTOMATION",
+  SEO: "SEO",
+  WEBSITE_REDESIGN: "WEBSITE_REDESIGN",
+  SOCIAL_MEDIA_PAGE: "SOCIAL_MEDIA_PAGE",
+  UNKNOWN: "UNKNOWN"
+} as const;
+export type RecommendedService =
+  (typeof RecommendedService)[keyof typeof RecommendedService];
+
+export const OpportunityStatus = {
+  NEW: "NEW",
+  REVIEWED: "REVIEWED",
+  CONTACT_READY: "CONTACT_READY",
+  CONTACTED: "CONTACTED",
+  REPLIED: "REPLIED",
+  MEETING: "MEETING",
+  PROPOSAL: "PROPOSAL",
+  WON: "WON",
+  LOST: "LOST",
+  ARCHIVED: "ARCHIVED"
+} as const;
+export type OpportunityStatus =
+  (typeof OpportunityStatus)[keyof typeof OpportunityStatus];
+
+export const ActivityType = {
+  NOTE: "NOTE",
+  CALL: "CALL",
+  WHATSAPP: "WHATSAPP",
+  EMAIL: "EMAIL",
+  INSTAGRAM: "INSTAGRAM",
+  LINKEDIN: "LINKEDIN",
+  MEETING: "MEETING",
+  FOLLOW_UP: "FOLLOW_UP",
+  STATUS_CHANGE: "STATUS_CHANGE",
+  PROPOSAL: "PROPOSAL",
+  SYSTEM: "SYSTEM"
+} as const;
+export type ActivityType = (typeof ActivityType)[keyof typeof ActivityType];
+
+export const CreditTransactionType = {
+  CREDIT: "CREDIT",
+  DEBIT: "DEBIT",
+  REFUND: "REFUND"
+} as const;
+export type CreditTransactionType =
+  (typeof CreditTransactionType)[keyof typeof CreditTransactionType];
+
+export const OrgRole = {
+  OWNER: "OWNER",
+  MEMBER: "MEMBER"
+} as const;
+export type OrgRole = (typeof OrgRole)[keyof typeof OrgRole];
+
+export const PlanType = {
+  FREE: "FREE",
+  STARTER: "STARTER",
+  PRO: "PRO"
+} as const;
+export type PlanType = (typeof PlanType)[keyof typeof PlanType];
+
+export const JobStatus = {
+  PENDING: "PENDING",
+  RUNNING: "RUNNING",
+  COMPLETED: "COMPLETED",
+  FAILED: "FAILED"
+} as const;
+export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
+
+export const WebsiteAnalysisStatus = {
+  PENDING: "PENDING",
+  COMPLETED: "COMPLETED",
+  UNREACHABLE: "UNREACHABLE",
+  FAILED: "FAILED",
+  NO_WEBSITE: "NO_WEBSITE"
+} as const;
+export type WebsiteAnalysisStatus =
+  (typeof WebsiteAnalysisStatus)[keyof typeof WebsiteAnalysisStatus];
+
+export const BusinessStatus = {
+  OPERATIONAL: "OPERATIONAL",
+  CLOSED_TEMPORARILY: "CLOSED_TEMPORARILY",
+  CLOSED_PERMANENTLY: "CLOSED_PERMANENTLY"
+} as const;
+export type BusinessStatus = (typeof BusinessStatus)[keyof typeof BusinessStatus];
+
+export const MessageChannel = {
+  WHATSAPP: "WHATSAPP",
+  EMAIL: "EMAIL",
+  INSTAGRAM: "INSTAGRAM",
+  LINKEDIN: "LINKEDIN"
+} as const;
+export type MessageChannel = (typeof MessageChannel)[keyof typeof MessageChannel];
+
+export const MessageTone = {
+  PROFESSIONAL: "PROFESSIONAL",
+  FRIENDLY: "FRIENDLY",
+  DIRECT: "DIRECT"
+} as const;
+export type MessageTone = (typeof MessageTone)[keyof typeof MessageTone];

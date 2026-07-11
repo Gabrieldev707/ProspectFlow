@@ -1,0 +1,181 @@
+import { type Job } from "bullmq";
+import { getPrisma, type WebsiteAnalysis } from "@prospectflow/database";
+import {
+  BusinessStatus,
+  opportunityScoringService,
+  serviceRecommendationEngine,
+  type OpportunityScoringJobData,
+  type ScoringInput,
+  type ScoringWebsiteInput
+} from "@prospectflow/shared";
+import { logger } from "../lib/logger.js";
+import { enqueueFinalization } from "../queues.js";
+
+function toBusinessStatus(value: string | null): BusinessStatus | null {
+  if (
+    value === BusinessStatus.OPERATIONAL ||
+    value === BusinessStatus.CLOSED_TEMPORARILY ||
+    value === BusinessStatus.CLOSED_PERMANENTLY
+  ) {
+    return value;
+  }
+  return null;
+}
+
+function buildWebsiteInput(
+  websiteUrl: string | null,
+  analysis: WebsiteAnalysis | null
+): ScoringWebsiteInput | null {
+  if (!websiteUrl) {
+    return null;
+  }
+
+  if (!analysis || analysis.status === "PENDING") {
+    // Analysis unavailable: neutral input (adds no signals either way).
+    return {
+      exists: true,
+      isDown: false,
+      hasSsl: websiteUrl.startsWith("https"),
+      isResponsive: true,
+      isOutdated: false,
+      isVerySlow: false,
+      hasCta: true,
+      hasWhatsappOrForm: true,
+      seoScore: 50,
+      performanceScore: 50
+    };
+  }
+
+  if (analysis.status === "UNREACHABLE" || analysis.status === "FAILED") {
+    return {
+      exists: true,
+      isDown: true,
+      hasSsl: false,
+      isResponsive: false,
+      isOutdated: false,
+      isVerySlow: false,
+      hasCta: false,
+      hasWhatsappOrForm: false,
+      seoScore: 0,
+      performanceScore: 0
+    };
+  }
+
+  return {
+    exists: true,
+    isDown: false,
+    hasSsl: analysis.hasSsl ?? false,
+    isResponsive: analysis.hasResponsiveSignals ?? false,
+    isOutdated: analysis.isOutdated ?? false,
+    isVerySlow: (analysis.responseTimeMs ?? 0) > 4000,
+    hasCta: analysis.hasCta ?? false,
+    hasWhatsappOrForm: (analysis.hasWhatsapp ?? false) || (analysis.hasContactForm ?? false),
+    seoScore: analysis.seoScore ?? 50,
+    performanceScore: analysis.performanceScore ?? 50
+  };
+}
+
+/**
+ * Stage 4: compute the Opportunity Score and the recommended service,
+ * then upsert the Opportunity (spec sections 10 and 11). Also drives
+ * search progress and triggers finalization.
+ */
+export async function processOpportunityScoring(
+  job: Job<OpportunityScoringJobData>
+): Promise<void> {
+  const prisma = getPrisma();
+  const { companyId, organizationId, searchId } = job.data;
+
+  const company = await prisma.company.findFirst({
+    where: { id: companyId, organizationId },
+    include: {
+      websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 }
+    }
+  });
+
+  if (!company) {
+    logger.warn({ companyId }, "scoring: company not found, skipping");
+    return;
+  }
+
+  const latestAnalysis = company.websiteAnalyses[0] ?? null;
+  const websiteInput = buildWebsiteInput(company.websiteUrl, latestAnalysis);
+
+  const scoringInput: ScoringInput = {
+    business: {
+      rating: company.rating,
+      reviewsCount: company.reviewsCount,
+      businessStatus: toBusinessStatus(company.businessStatus),
+      hasPhone: Boolean(company.phone),
+      hasWhatsapp: Boolean(company.whatsapp),
+      hasInstagram: Boolean(company.instagramUrl),
+      hasEmail: Boolean(company.email),
+      hasFullAddress: Boolean(company.addressLine && company.city),
+      isNationalFranchise: false
+    },
+    website: websiteInput
+  };
+
+  const scoring = opportunityScoringService.score(scoringInput);
+
+  const recommendation = serviceRecommendationEngine.recommend({
+    category: company.category,
+    niche: company.category,
+    name: company.name,
+    reviewsCount: company.reviewsCount,
+    hasWebsite: Boolean(company.websiteUrl),
+    websiteIsDown: websiteInput?.isDown ?? false,
+    websiteIsOutdated: websiteInput?.isOutdated ?? false,
+    websiteSeoScore: websiteInput ? websiteInput.seoScore : null,
+    hasInstagram: Boolean(company.instagramUrl)
+  });
+
+  const summary =
+    scoring.reasons.length > 0
+      ? scoring.reasons.slice(0, 3).join(". ")
+      : recommendation.rationale;
+
+  await prisma.opportunity.upsert({
+    where: {
+      organizationId_companyId: { organizationId, companyId: company.id }
+    },
+    create: {
+      organizationId,
+      companyId: company.id,
+      score: scoring.score,
+      priority: scoring.priority,
+      recommendedService: recommendation.service,
+      estimatedTicketMin: recommendation.estimatedTicketMin || null,
+      estimatedTicketMax: recommendation.estimatedTicketMax || null,
+      summary,
+      reasonsJson: scoring.reasons,
+      risksJson: scoring.risks,
+      status: "NEW"
+    },
+    update: {
+      score: scoring.score,
+      priority: scoring.priority,
+      recommendedService: recommendation.service,
+      estimatedTicketMin: recommendation.estimatedTicketMin || null,
+      estimatedTicketMax: recommendation.estimatedTicketMax || null,
+      summary,
+      reasonsJson: scoring.reasons,
+      risksJson: scoring.risks
+      // status and favorite are user-owned after creation — never reset.
+    }
+  });
+
+  if (searchId) {
+    const search = await prisma.search.update({
+      where: { id: searchId },
+      data: { processedCompanies: { increment: 1 } }
+    });
+
+    if (
+      search.totalCompanies > 0 &&
+      search.processedCompanies >= search.totalCompanies
+    ) {
+      await enqueueFinalization({ searchId, organizationId });
+    }
+  }
+}

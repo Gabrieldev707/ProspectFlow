@@ -1,0 +1,233 @@
+import {
+  type BusinessStatus,
+  type MessageChannel,
+  type MessageTone,
+  type RecommendedService
+} from "./enums.js";
+
+// ---------------------------------------------------------------------------
+// Places provider contract (spec section 18)
+// ---------------------------------------------------------------------------
+
+export interface SearchCompaniesInput {
+  country: string;
+  state: string;
+  city: string;
+  district?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  radiusKm: number;
+  niche: string;
+  keywords: string[];
+  maxResults: number;
+}
+
+export interface ExternalCompany {
+  provider: string;
+  externalId: string;
+  name: string;
+  category: string | null;
+  subCategory: string | null;
+  phone: string | null;
+  whatsapp: string | null;
+  email: string | null;
+  websiteUrl: string | null;
+  instagramUrl: string | null;
+  facebookUrl: string | null;
+  linkedinUrl: string | null;
+  googleMapsUrl: string | null;
+  addressLine: string | null;
+  district: string | null;
+  city: string | null;
+  state: string | null;
+  country: string | null;
+  postalCode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  rating: number | null;
+  reviewsCount: number | null;
+  priceLevel: number | null;
+  businessStatus: BusinessStatus | null;
+}
+
+export interface ExternalCompanyDetails extends ExternalCompany {
+  description: string | null;
+  openingHours: string[] | null;
+}
+
+export interface PlacesProvider {
+  readonly name: string;
+  searchCompanies(input: SearchCompaniesInput): Promise<ExternalCompany[]>;
+  getCompanyDetails(externalId: string): Promise<ExternalCompanyDetails | null>;
+}
+
+// ---------------------------------------------------------------------------
+// Website analyzer contract (spec sections 8.4 and 18)
+// ---------------------------------------------------------------------------
+
+export interface WebsiteAnalysisResult {
+  url: string;
+  status: "COMPLETED" | "UNREACHABLE" | "FAILED";
+  httpStatus: number | null;
+  hasSsl: boolean;
+  responseTimeMs: number | null;
+  title: string | null;
+  metaDescription: string | null;
+  hasViewport: boolean;
+  hasResponsiveSignals: boolean;
+  hasWhatsapp: boolean;
+  hasContactForm: boolean;
+  hasGoogleMaps: boolean;
+  hasAnalytics: boolean;
+  hasInstagramLink: boolean;
+  hasFacebookLink: boolean;
+  hasLinkedinLink: boolean;
+  hasSchemaOrg: boolean;
+  hasRobotsTxt: boolean;
+  hasSitemap: boolean;
+  hasCta: boolean;
+  isWordpress: boolean;
+  isOutdated: boolean;
+  mobileScore: number;
+  seoScore: number;
+  performanceScore: number;
+  conversionScore: number;
+  technologyScore: number;
+  issues: string[];
+  technologies: string[];
+}
+
+export interface WebsiteAnalyzer {
+  analyze(url: string): Promise<WebsiteAnalysisResult>;
+}
+
+// ---------------------------------------------------------------------------
+// AI provider contract (spec sections 8.6, 18, 19, 20)
+// ---------------------------------------------------------------------------
+
+export interface AICompanyContext {
+  name: string;
+  category: string | null;
+  city: string | null;
+  state: string | null;
+  rating: number | null;
+  reviewsCount: number | null;
+  websiteUrl: string | null;
+  instagramUrl: string | null;
+  phone: string | null;
+  email: string | null;
+}
+
+export interface AIOpportunityContext {
+  score: number;
+  recommendedService: RecommendedService;
+  reasons: string[];
+  websiteIssues: string[];
+}
+
+export interface CompanyAnalysisInput {
+  company: AICompanyContext;
+  opportunity: AIOpportunityContext;
+}
+
+export interface CompanyAnalysisOutput {
+  companySummary: string;
+  commercialDiagnosis: string;
+  recommendedApproach: string;
+  salesArguments: string[];
+  objections: { objection: string; answer: string }[];
+  proposalSummary: string;
+}
+
+export interface OutreachMessageInput {
+  company: AICompanyContext;
+  opportunity: AIOpportunityContext;
+  channel: MessageChannel;
+  tone: MessageTone;
+  senderName?: string | null;
+}
+
+export interface OutreachMessageOutput {
+  subject: string;
+  message: string;
+  channel: MessageChannel;
+  tone: MessageTone;
+  cta: string;
+}
+
+export interface FollowUpInput {
+  company: AICompanyContext;
+  opportunity: AIOpportunityContext;
+  channel: MessageChannel;
+  previousMessage: string | null;
+}
+
+export interface FollowUpOutput {
+  message: string;
+  channel: MessageChannel;
+}
+
+export interface AIUsage {
+  tokensInput: number;
+  tokensOutput: number;
+  costEstimate: number;
+}
+
+export interface AIResult<T> {
+  data: T;
+  provider: string;
+  model: string;
+  usage: AIUsage;
+}
+
+export interface AIProvider {
+  readonly name: string;
+  readonly model: string;
+  generateCompanyAnalysis(
+    input: CompanyAnalysisInput
+  ): Promise<AIResult<CompanyAnalysisOutput>>;
+  generateOutreachMessage(
+    input: OutreachMessageInput
+  ): Promise<AIResult<OutreachMessageOutput>>;
+  generateFollowUp(input: FollowUpInput): Promise<AIResult<FollowUpOutput>>;
+}
+
+// ---------------------------------------------------------------------------
+// Job payloads (spec section 17)
+// ---------------------------------------------------------------------------
+
+export interface CompanyDiscoveryJobData {
+  searchId: string;
+  organizationId: string;
+}
+
+export interface CompanyEnrichmentJobData {
+  searchId: string;
+  companyId: string;
+  organizationId: string;
+}
+
+export interface WebsiteAnalysisJobData {
+  companyId: string;
+  organizationId: string;
+  searchId?: string;
+}
+
+export interface OpportunityScoringJobData {
+  companyId: string;
+  organizationId: string;
+  searchId?: string;
+}
+
+export interface AIAnalysisJobData {
+  opportunityId: string;
+  organizationId: string;
+  kind: "DIAGNOSIS" | "MESSAGE" | "FOLLOW_UP";
+  channel?: MessageChannel;
+  tone?: MessageTone;
+}
+
+export interface SearchFinalizationJobData {
+  searchId: string;
+  organizationId: string;
+}

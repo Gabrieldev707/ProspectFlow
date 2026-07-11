@@ -1,0 +1,166 @@
+import { type Job } from "bullmq";
+import { getPrisma } from "@prospectflow/database";
+import {
+  type CompanyDiscoveryJobData,
+  type ExternalCompany
+} from "@prospectflow/shared";
+import { logger } from "../lib/logger.js";
+import { getPlacesProvider } from "../providers/places/factory.js";
+import { enqueueEnrichment, enqueueFinalization } from "../queues.js";
+
+export function normalizeCompanyName(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Stage 1 of the pipeline: fetch companies from the places provider,
+ * deduplicate, persist and fan out enrichment jobs (spec section 17).
+ */
+export async function processCompanyDiscovery(
+  job: Job<CompanyDiscoveryJobData>
+): Promise<void> {
+  const prisma = getPrisma();
+  const { searchId, organizationId } = job.data;
+
+  const search = await prisma.search.findFirst({
+    where: { id: searchId, organizationId }
+  });
+
+  if (!search) {
+    logger.warn({ searchId }, "discovery: search not found, skipping");
+    return;
+  }
+
+  if (search.status === "CANCELLED") {
+    logger.info({ searchId }, "discovery: search cancelled, skipping");
+    return;
+  }
+
+  await prisma.search.update({
+    where: { id: searchId },
+    data: { status: "RUNNING", startedAt: new Date() }
+  });
+
+  try {
+    const provider = getPlacesProvider();
+    const externals = await provider.searchCompanies({
+      country: search.country,
+      state: search.state,
+      city: search.city,
+      district: search.district,
+      latitude: search.latitude,
+      longitude: search.longitude,
+      radiusKm: search.radiusKm,
+      niche: search.niche,
+      keywords: search.keywords,
+      maxResults: search.maxResults
+    });
+
+    // Dedupe within the batch by externalId and normalized name.
+    const seenIds = new Set<string>();
+    const seenNames = new Set<string>();
+    const unique: ExternalCompany[] = [];
+    for (const external of externals) {
+      const normalized = normalizeCompanyName(external.name);
+      if (seenIds.has(external.externalId) || seenNames.has(normalized)) continue;
+      seenIds.add(external.externalId);
+      seenNames.add(normalized);
+      unique.push(external);
+    }
+
+    let position = 0;
+    const companyIds: string[] = [];
+
+    for (const external of unique) {
+      position += 1;
+
+      const company = await prisma.company.upsert({
+        where: {
+          organizationId_externalProvider_externalId: {
+            organizationId,
+            externalProvider: external.provider,
+            externalId: external.externalId
+          }
+        },
+        create: {
+          organizationId,
+          externalProvider: external.provider,
+          externalId: external.externalId,
+          name: external.name,
+          normalizedName: normalizeCompanyName(external.name),
+          category: external.category,
+          subCategory: external.subCategory,
+          phone: external.phone,
+          whatsapp: external.whatsapp,
+          email: external.email,
+          websiteUrl: external.websiteUrl,
+          instagramUrl: external.instagramUrl,
+          facebookUrl: external.facebookUrl,
+          linkedinUrl: external.linkedinUrl,
+          googleMapsUrl: external.googleMapsUrl,
+          addressLine: external.addressLine,
+          district: external.district,
+          city: external.city,
+          state: external.state,
+          country: external.country,
+          postalCode: external.postalCode,
+          latitude: external.latitude,
+          longitude: external.longitude,
+          rating: external.rating,
+          reviewsCount: external.reviewsCount,
+          priceLevel: external.priceLevel,
+          businessStatus: external.businessStatus
+        },
+        update: {
+          // Refresh volatile data on rediscovery.
+          rating: external.rating,
+          reviewsCount: external.reviewsCount,
+          businessStatus: external.businessStatus,
+          phone: external.phone ?? undefined,
+          websiteUrl: external.websiteUrl ?? undefined
+        }
+      });
+
+      await prisma.searchCompany.upsert({
+        where: { searchId_companyId: { searchId, companyId: company.id } },
+        create: { searchId, companyId: company.id, position },
+        update: { position }
+      });
+
+      companyIds.push(company.id);
+      await job.updateProgress(Math.round((position / unique.length) * 100));
+    }
+
+    await prisma.search.update({
+      where: { id: searchId },
+      data: { totalCompanies: companyIds.length, processedCompanies: 0 }
+    });
+
+    if (companyIds.length === 0) {
+      await enqueueFinalization({ searchId, organizationId });
+      return;
+    }
+
+    for (const companyId of companyIds) {
+      await enqueueEnrichment({ searchId, companyId, organizationId });
+    }
+
+    logger.info(
+      { searchId, companies: companyIds.length },
+      "discovery: companies persisted and enrichment enqueued"
+    );
+  } catch (error) {
+    await prisma.search.update({
+      where: { id: searchId },
+      data: {
+        status: "FAILED",
+        errorMessage: error instanceof Error ? error.message.slice(0, 500) : "Erro desconhecido",
+        finishedAt: new Date()
+      }
+    });
+    throw error;
+  }
+}

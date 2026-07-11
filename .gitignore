@@ -1,0 +1,14 @@
+node_modules/
+dist/
+build/
+coverage/
+.env
+.env.local
+*.local
+.DS_Store
+Thumbs.db
+*.log
+.turbo/
+.vite/
+apps/web/dist/
+packages/database/prisma/*.db

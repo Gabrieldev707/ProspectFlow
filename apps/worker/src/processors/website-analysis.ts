@@ -1,0 +1,147 @@
+import { type Job } from "bullmq";
+import {
+  CreditService,
+  InsufficientCreditsDbError,
+  getPrisma
+} from "@prospectflow/database";
+import { loadEnv } from "@prospectflow/config";
+import {
+  CREDIT_COSTS,
+  type WebsiteAnalysisJobData,
+  type WebsiteAnalysisResult
+} from "@prospectflow/shared";
+import { logger } from "../lib/logger.js";
+import { HttpWebsiteAnalyzer } from "../providers/website/website-analyzer.js";
+import { enqueueScoring } from "../queues.js";
+
+let analyzer: HttpWebsiteAnalyzer | null = null;
+
+function getAnalyzer(): HttpWebsiteAnalyzer {
+  if (!analyzer) {
+    const env = loadEnv();
+    analyzer = new HttpWebsiteAnalyzer({
+      timeoutMs: env.WEBSITE_ANALYSIS_TIMEOUT_MS,
+      maxResponseBytes: env.MAX_WEBSITE_RESPONSE_BYTES
+    });
+  }
+  return analyzer;
+}
+
+/**
+ * Stage 3: analyze the company website (1 credit when a site exists).
+ * Companies without a website get a NO_WEBSITE record — that absence is
+ * itself the strongest opportunity signal.
+ */
+export async function processWebsiteAnalysis(
+  job: Job<WebsiteAnalysisJobData>
+): Promise<void> {
+  const prisma = getPrisma();
+  const { companyId, organizationId, searchId } = job.data;
+
+  if (searchId) {
+    const search = await prisma.search.findUnique({
+      where: { id: searchId },
+      select: { status: true }
+    });
+    if (search?.status === "CANCELLED") {
+      logger.info({ searchId, companyId }, "website: search cancelled, skipping");
+      return;
+    }
+  }
+
+  const company = await prisma.company.findFirst({
+    where: { id: companyId, organizationId }
+  });
+  if (!company) {
+    logger.warn({ companyId }, "website: company not found, skipping");
+    return;
+  }
+
+  if (!company.websiteUrl) {
+    await prisma.websiteAnalysis.create({
+      data: {
+        companyId: company.id,
+        url: null,
+        status: "NO_WEBSITE",
+        analyzedAt: new Date()
+      }
+    });
+    await enqueueScoring({ companyId, organizationId, searchId });
+    return;
+  }
+
+  let analyzed = false;
+  try {
+    await new CreditService(prisma).consume({
+      organizationId,
+      amount: CREDIT_COSTS.WEBSITE_ANALYSIS,
+      description: `Análise de site: ${company.name}`,
+      referenceType: "COMPANY",
+      referenceId: company.id
+    });
+
+    const result: WebsiteAnalysisResult = await getAnalyzer().analyze(
+      company.websiteUrl
+    );
+
+    await prisma.websiteAnalysis.create({
+      data: {
+        companyId: company.id,
+        url: result.url,
+        status: result.status,
+        httpStatus: result.httpStatus,
+        hasSsl: result.hasSsl,
+        responseTimeMs: result.responseTimeMs,
+        title: result.title,
+        metaDescription: result.metaDescription,
+        hasViewport: result.hasViewport,
+        hasResponsiveSignals: result.hasResponsiveSignals,
+        hasWhatsapp: result.hasWhatsapp,
+        hasContactForm: result.hasContactForm,
+        hasGoogleMaps: result.hasGoogleMaps,
+        hasAnalytics: result.hasAnalytics,
+        hasInstagramLink: result.hasInstagramLink,
+        hasFacebookLink: result.hasFacebookLink,
+        hasLinkedinLink: result.hasLinkedinLink,
+        hasSchemaOrg: result.hasSchemaOrg,
+        hasRobotsTxt: result.hasRobotsTxt,
+        hasSitemap: result.hasSitemap,
+        hasCta: result.hasCta,
+        isWordpress: result.isWordpress,
+        isOutdated: result.isOutdated,
+        mobileScore: result.mobileScore,
+        seoScore: result.seoScore,
+        performanceScore: result.performanceScore,
+        conversionScore: result.conversionScore,
+        technologyScore: result.technologyScore,
+        issuesJson: result.issues,
+        technologiesJson: result.technologies,
+        analyzedAt: new Date()
+      }
+    });
+    analyzed = true;
+  } catch (error) {
+    if (error instanceof InsufficientCreditsDbError) {
+      logger.warn(
+        { companyId, organizationId },
+        "website: insufficient credits, skipping analysis"
+      );
+    } else {
+      logger.error({ err: error, companyId }, "website analysis failed, continuing");
+    }
+  }
+
+  if (!analyzed) {
+    // Ensure at least one record exists so scoring has a deterministic input.
+    await prisma.websiteAnalysis.create({
+      data: {
+        companyId: company.id,
+        url: company.websiteUrl,
+        status: "PENDING",
+        analyzedAt: null
+      }
+    });
+  }
+
+  await enqueueScoring({ companyId, organizationId, searchId });
+}

@@ -1,0 +1,462 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum PlanType {
+  FREE
+  STARTER
+  PRO
+}
+
+enum OrgRole {
+  OWNER
+  MEMBER
+}
+
+enum SearchStatus {
+  DRAFT
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum WebsiteAnalysisStatus {
+  PENDING
+  COMPLETED
+  UNREACHABLE
+  FAILED
+  NO_WEBSITE
+}
+
+enum OpportunityPriority {
+  LOW
+  MEDIUM
+  HIGH
+  VERY_HIGH
+}
+
+enum RecommendedService {
+  LANDING_PAGE
+  INSTITUTIONAL_WEBSITE
+  E_COMMERCE
+  CATALOG
+  BOOKING_SYSTEM
+  CRM
+  CUSTOM_SYSTEM
+  REAL_ESTATE_SYSTEM
+  CLINIC_SYSTEM
+  AUTOMATION
+  SEO
+  WEBSITE_REDESIGN
+  SOCIAL_MEDIA_PAGE
+  UNKNOWN
+}
+
+enum OpportunityStatus {
+  NEW
+  REVIEWED
+  CONTACT_READY
+  CONTACTED
+  REPLIED
+  MEETING
+  PROPOSAL
+  WON
+  LOST
+  ARCHIVED
+}
+
+enum ActivityType {
+  NOTE
+  CALL
+  WHATSAPP
+  EMAIL
+  INSTAGRAM
+  LINKEDIN
+  MEETING
+  FOLLOW_UP
+  STATUS_CHANGE
+  PROPOSAL
+  SYSTEM
+}
+
+enum CreditTransactionType {
+  CREDIT
+  DEBIT
+  REFUND
+}
+
+enum JobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+// ---------------------------------------------------------------------------
+// Auth & organizations
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships   OrganizationMember[]
+  ownedOrgs     Organization[]       @relation("OrganizationOwner")
+  refreshTokens RefreshToken[]
+  searches      Search[]
+  activities    CRMActivity[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  ownerId   String
+  plan      PlanType @default(FREE)
+  credits   Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner              User                 @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  members            OrganizationMember[]
+  searches           Search[]
+  companies          Company[]
+  opportunities      Opportunity[]
+  activities         CRMActivity[]
+  creditTransactions CreditTransaction[]
+  jobRecords         JobRecord[]
+
+  @@map("organizations")
+}
+
+model OrganizationMember {
+  id             String   @id @default(cuid())
+  organizationId String
+  userId         String
+  role           OrgRole  @default(MEMBER)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@map("organization_members")
+}
+
+// ---------------------------------------------------------------------------
+// Searches & companies
+// ---------------------------------------------------------------------------
+
+model Search {
+  id                 String       @id @default(cuid())
+  organizationId     String
+  createdById        String
+  name               String
+  country            String
+  state              String
+  city               String
+  district           String?
+  latitude           Float?
+  longitude          Float?
+  radiusKm           Float        @default(10)
+  niche              String
+  keywords           String[]     @default([])
+  status             SearchStatus @default(DRAFT)
+  maxResults         Int          @default(100)
+  totalCompanies     Int          @default(0)
+  processedCompanies Int          @default(0)
+  errorMessage       String?
+  startedAt          DateTime?
+  finishedAt         DateTime?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User            @relation(fields: [createdById], references: [id])
+  companies    SearchCompany[]
+
+  @@index([organizationId, status])
+  @@map("searches")
+}
+
+model Company {
+  id               String    @id @default(cuid())
+  organizationId   String
+  externalProvider String
+  externalId       String
+  name             String
+  normalizedName   String
+  description      String?
+  category         String?
+  subCategory      String?
+  phone            String?
+  whatsapp         String?
+  email            String?
+  websiteUrl       String?
+  instagramUrl     String?
+  facebookUrl      String?
+  linkedinUrl      String?
+  googleMapsUrl    String?
+  addressLine      String?
+  district         String?
+  city             String?
+  state            String?
+  country          String?
+  postalCode       String?
+  latitude         Float?
+  longitude        Float?
+  rating           Float?
+  reviewsCount     Int?
+  priceLevel       Int?
+  businessStatus   String?
+  openingDate      DateTime?
+  isClaimed        Boolean?
+  enrichedAt       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  searches        SearchCompany[]
+  websiteAnalyses WebsiteAnalysis[]
+  opportunities   Opportunity[]
+  aiAnalyses      AIAnalysis[]
+  contacts        Contact[]
+
+  @@unique([organizationId, externalProvider, externalId])
+  @@index([organizationId, city])
+  @@index([organizationId, normalizedName])
+  @@map("companies")
+}
+
+model SearchCompany {
+  id         String   @id @default(cuid())
+  searchId   String
+  companyId  String
+  position   Int
+  distanceKm Float?
+  createdAt  DateTime @default(now())
+
+  search  Search  @relation(fields: [searchId], references: [id], onDelete: Cascade)
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([searchId, companyId])
+  @@map("search_companies")
+}
+
+// ---------------------------------------------------------------------------
+// Website analysis & opportunities
+// ---------------------------------------------------------------------------
+
+model WebsiteAnalysis {
+  id                   String                @id @default(cuid())
+  companyId            String
+  url                  String?
+  status               WebsiteAnalysisStatus @default(PENDING)
+  httpStatus           Int?
+  hasSsl               Boolean?
+  responseTimeMs       Int?
+  title                String?
+  metaDescription      String?
+  hasViewport          Boolean?
+  hasResponsiveSignals Boolean?
+  hasWhatsapp          Boolean?
+  hasContactForm       Boolean?
+  hasGoogleMaps        Boolean?
+  hasAnalytics         Boolean?
+  hasInstagramLink     Boolean?
+  hasFacebookLink      Boolean?
+  hasLinkedinLink      Boolean?
+  hasSchemaOrg         Boolean?
+  hasRobotsTxt         Boolean?
+  hasSitemap           Boolean?
+  hasCta               Boolean?
+  isWordpress          Boolean?
+  isOutdated           Boolean?
+  mobileScore          Int?
+  seoScore             Int?
+  performanceScore     Int?
+  conversionScore      Int?
+  technologyScore      Int?
+  issuesJson           Json?
+  technologiesJson     Json?
+  analyzedAt           DateTime?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("website_analyses")
+}
+
+model Opportunity {
+  id                 String              @id @default(cuid())
+  organizationId     String
+  companyId          String
+  score              Int                 @default(0)
+  priority           OpportunityPriority @default(LOW)
+  recommendedService RecommendedService  @default(UNKNOWN)
+  estimatedTicketMin Int?
+  estimatedTicketMax Int?
+  summary            String?
+  reasonsJson        Json?
+  risksJson          Json?
+  status             OpportunityStatus   @default(NEW)
+  favorite           Boolean             @default(false)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  aiAnalyses   AIAnalysis[]
+  activities   CRMActivity[]
+
+  @@unique([organizationId, companyId])
+  @@index([organizationId, score(sort: Desc)])
+  @@index([organizationId, status])
+  @@map("opportunities")
+}
+
+model AIAnalysis {
+  id                  String   @id @default(cuid())
+  companyId           String
+  opportunityId       String?
+  provider            String
+  model               String
+  companySummary      String?
+  commercialDiagnosis String?
+  recommendedApproach String?
+  salesArgumentsJson  Json?
+  objectionsJson      Json?
+  generatedMessage    String?
+  generatedFollowUp   String?
+  proposalSummary     String?
+  tokensInput         Int      @default(0)
+  tokensOutput        Int      @default(0)
+  costEstimate        Float    @default(0)
+  createdAt           DateTime @default(now())
+
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  opportunity Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+
+  @@index([companyId])
+  @@index([opportunityId])
+  @@map("ai_analyses")
+}
+
+model Contact {
+  id           String   @id @default(cuid())
+  companyId    String
+  name         String
+  role         String?
+  email        String?
+  phone        String?
+  linkedinUrl  String?
+  instagramUrl String?
+  isPrimary    Boolean  @default(false)
+  source       String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+  @@map("contacts")
+}
+
+// ---------------------------------------------------------------------------
+// CRM, credits & jobs
+// ---------------------------------------------------------------------------
+
+model CRMActivity {
+  id             String       @id @default(cuid())
+  organizationId String
+  opportunityId  String
+  userId         String?
+  type           ActivityType
+  title          String
+  description    String?
+  metadataJson   Json?
+  scheduledAt    DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime     @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity  @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([opportunityId])
+  @@map("crm_activities")
+}
+
+model CreditTransaction {
+  id             String                @id @default(cuid())
+  organizationId String
+  type           CreditTransactionType
+  amount         Int
+  description    String
+  referenceType  String?
+  referenceId    String?
+  createdAt      DateTime              @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@map("credit_transactions")
+}
+
+model JobRecord {
+  id             String    @id @default(cuid())
+  organizationId String?
+  queue          String
+  jobId          String
+  type           String
+  status         JobStatus @default(PENDING)
+  progress       Int       @default(0)
+  payloadJson    Json?
+  resultJson     Json?
+  errorMessage   String?
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  organization Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+
+  @@unique([queue, jobId])
+  @@index([organizationId, status])
+  @@map("job_records")
+}
