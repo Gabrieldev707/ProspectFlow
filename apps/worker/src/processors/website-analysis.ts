@@ -36,7 +36,7 @@ export async function processWebsiteAnalysis(
   job: Job<WebsiteAnalysisJobData>
 ): Promise<void> {
   const prisma = getPrisma();
-  const { companyId, organizationId, searchId } = job.data;
+  const { companyId, organizationId, searchId, runToken } = job.data;
 
   if (searchId) {
     const search = await prisma.search.findUnique({
@@ -66,7 +66,7 @@ export async function processWebsiteAnalysis(
         analyzedAt: new Date()
       }
     });
-    await enqueueScoring({ companyId, organizationId, searchId });
+    await enqueueScoring({ companyId, organizationId, searchId, runToken });
     return;
   }
 
@@ -143,5 +143,5 @@ export async function processWebsiteAnalysis(
     });
   }
 
-  await enqueueScoring({ companyId, organizationId, searchId });
+  await enqueueScoring({ companyId, organizationId, searchId, runToken });
 }

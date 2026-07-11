@@ -113,6 +113,7 @@ export async function opportunityRoutes(app: FastifyInstance): Promise<void> {
       const auth = requireAuth(request);
       return aiAnalysisService.generateMessage(
         auth.organizationId,
+        auth.userId,
         request.params.id,
         request.body.channel,
         request.body.tone

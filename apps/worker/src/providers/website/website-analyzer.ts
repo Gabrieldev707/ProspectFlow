@@ -1,9 +1,15 @@
 import * as cheerio from "cheerio";
+import { Agent } from "undici";
 import {
   type WebsiteAnalysisResult,
   type WebsiteAnalyzer
 } from "@prospectflow/shared";
-import { UnsafeUrlError, assertPublicHost, sanitizeUrl } from "./url-security.js";
+import {
+  UnsafeUrlError,
+  assertPublicHost,
+  safeLookup,
+  sanitizeUrl
+} from "./url-security.js";
 
 export interface HttpWebsiteAnalyzerOptions {
   timeoutMs: number;
@@ -32,11 +38,20 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
   private readonly timeoutMs: number;
   private readonly maxResponseBytes: number;
   private readonly maxRedirects: number;
+  /**
+   * Agent with a validating DNS lookup: the same resolution used for the
+   * socket is checked against private ranges, so a rebinding host cannot
+   * pass assertPublicHost and then resolve to an internal IP at connect time.
+   */
+  private readonly dispatcher: Agent;
 
   constructor(options: HttpWebsiteAnalyzerOptions) {
     this.timeoutMs = options.timeoutMs;
     this.maxResponseBytes = options.maxResponseBytes;
     this.maxRedirects = options.maxRedirects ?? 3;
+    this.dispatcher = new Agent({
+      connect: { lookup: safeLookup as never }
+    });
   }
 
   async analyze(rawUrl: string): Promise<WebsiteAnalysisResult> {
@@ -79,7 +94,48 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       return this.unreachableResult(finalUrl.href, responseTimeMs);
     }
 
-    return this.analyzeHtml(finalUrl, response.status, responseTimeMs, html);
+    const result = this.analyzeHtml(finalUrl, response.status, responseTimeMs, html);
+
+    const [hasRobotsTxt, hasSitemap] = await Promise.all([
+      this.probeResource(finalUrl, "/robots.txt"),
+      this.probeResource(finalUrl, "/sitemap.xml")
+    ]);
+
+    return { ...result, hasRobotsTxt, hasSitemap };
+  }
+
+  /** HEAD request for auxiliary resources (robots.txt / sitemap.xml). */
+  private async probeResource(baseUrl: URL, path: string): Promise<boolean> {
+    try {
+      const target = new URL(path, baseUrl.origin);
+      await assertPublicHost(target);
+
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () => controller.abort(),
+        Math.min(this.timeoutMs, 5000)
+      );
+      try {
+        // Node's fetch accepts undici's `dispatcher`; @types/node bundles an
+        // older undici-types, so the cast must go through unknown.
+        const response = await fetch(target, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: controller.signal,
+          dispatcher: this.dispatcher,
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; ProspectFlowBot/0.1; +https://prospectflow.dev)"
+          }
+        } as unknown as RequestInit);
+        void response.body?.cancel().catch(() => undefined);
+        return response.status >= 200 && response.status < 300;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return false;
+    }
   }
 
   private async fetchWithRedirects(
@@ -98,12 +154,13 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
         response = await fetch(currentUrl, {
           redirect: "manual",
           signal: controller.signal,
+          dispatcher: this.dispatcher,
           headers: {
             "User-Agent":
               "Mozilla/5.0 (compatible; ProspectFlowBot/0.1; +https://prospectflow.dev)",
             Accept: "text/html,application/xhtml+xml"
           }
-        });
+        } as unknown as RequestInit);
       } finally {
         clearTimeout(timer);
       }
@@ -131,15 +188,25 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     const chunks: Uint8Array[] = [];
     let total = 0;
 
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > this.maxResponseBytes) {
-        await reader.cancel();
-        break;
+    // The header timeout was cleared once the response arrived; a slow-drip
+    // body must not hang the queue, so reading gets its own deadline.
+    const timer = setTimeout(() => {
+      void reader.cancel().catch(() => undefined);
+    }, this.timeoutMs);
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > this.maxResponseBytes) {
+          await reader.cancel();
+          break;
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      clearTimeout(timer);
     }
 
     const merged = new Uint8Array(Math.min(total, this.maxResponseBytes));

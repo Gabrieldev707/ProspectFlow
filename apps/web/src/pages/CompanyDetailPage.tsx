@@ -14,7 +14,7 @@ import {
   Star,
   X
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   MessageChannel,
@@ -97,6 +97,16 @@ export function CompanyDetailPage() {
   const [channel, setChannel] = useState<MessageChannel>(MessageChannel.WHATSAPP);
   const [tone, setTone] = useState<MessageTone>(MessageTone.PROFESSIONAL);
   const [noteText, setNoteText] = useState("");
+
+  // Route param changes reuse this component instance — clear per-company
+  // state so company A's generated message never shows on company B.
+  useEffect(() => {
+    setAiError(null);
+    setMessage(null);
+    setMessageText("");
+    setFollowUp(null);
+    setNoteText("");
+  }, [companyId]);
 
   const detailQuery = useQuery({
     queryKey: ["company", companyId],

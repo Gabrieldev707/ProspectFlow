@@ -1,28 +1,17 @@
 import { getPrisma, type Prisma } from "@prospectflow/database";
 import {
-  OpportunityStatus,
+  FUNNEL_STATUS_ORDER,
   type CRMActivityDTO,
   type CRMBoardColumnDTO,
   type CreateActivityInput,
   type ListActivitiesQuery,
+  type OpportunityStatus,
   type PaginatedDTO,
   type UpdateActivityInput
 } from "@prospectflow/shared";
 import { NotFoundError } from "../../lib/errors.js";
 import { paginate, skipTake } from "../../lib/pagination.js";
 import { serializeActivity, serializeOpportunity } from "../../lib/serializers.js";
-
-const BOARD_STATUSES: OpportunityStatus[] = [
-  OpportunityStatus.NEW,
-  OpportunityStatus.REVIEWED,
-  OpportunityStatus.CONTACT_READY,
-  OpportunityStatus.CONTACTED,
-  OpportunityStatus.REPLIED,
-  OpportunityStatus.MEETING,
-  OpportunityStatus.PROPOSAL,
-  OpportunityStatus.WON,
-  OpportunityStatus.LOST
-];
 
 const BOARD_COLUMN_LIMIT = 50;
 
@@ -32,30 +21,32 @@ export class CRMService {
   }
 
   async getBoard(organizationId: string): Promise<CRMBoardColumnDTO[]> {
-    const [rows, counts] = await Promise.all([
-      this.prisma.opportunity.findMany({
-        where: { organizationId, status: { in: BOARD_STATUSES } },
-        include: { company: true },
-        orderBy: { score: "desc" }
-      }),
+    // One limited query per column: the 50-row cut happens in the database
+    // instead of loading every opportunity (plus company join) into memory.
+    const [counts, ...columns] = await Promise.all([
       this.prisma.opportunity.groupBy({
         by: ["status"],
         where: { organizationId },
         _count: { _all: true }
-      })
+      }),
+      ...FUNNEL_STATUS_ORDER.map((status) =>
+        this.prisma.opportunity.findMany({
+          where: { organizationId, status },
+          include: { company: true },
+          orderBy: { score: "desc" },
+          take: BOARD_COLUMN_LIMIT
+        })
+      )
     ]);
 
     const countByStatus = new Map(
       counts.map((entry) => [entry.status as OpportunityStatus, entry._count._all])
     );
 
-    return BOARD_STATUSES.map((status) => ({
+    return FUNNEL_STATUS_ORDER.map((status, index) => ({
       status,
       total: countByStatus.get(status) ?? 0,
-      opportunities: rows
-        .filter((row) => row.status === status)
-        .slice(0, BOARD_COLUMN_LIMIT)
-        .map(serializeOpportunity)
+      opportunities: (columns[index] ?? []).map(serializeOpportunity)
     }));
   }
 

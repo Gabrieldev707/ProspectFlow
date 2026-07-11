@@ -6,7 +6,7 @@ import {
 } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
 import { getPlacesProvider } from "../providers/places/factory.js";
-import { enqueueEnrichment, enqueueFinalization } from "../queues.js";
+import { enqueueEnrichmentBulk, enqueueFinalization } from "../queues.js";
 
 export function normalizeCompanyName(name: string): string {
   return name
@@ -38,6 +38,12 @@ export async function processCompanyDiscovery(
     logger.info({ searchId }, "discovery: search cancelled, skipping");
     return;
   }
+
+  // The discovery job id is stable across BullMQ retries of the same run
+  // and fresh on every user-triggered (re-)run. Downstream job ids derive
+  // from it, so a retried discovery re-adds identical ids (deduped by
+  // BullMQ) instead of fanning out duplicate enrichment chains.
+  const runToken = job.id ?? String(Date.now());
 
   await prisma.search.update({
     where: { id: searchId },
@@ -140,13 +146,18 @@ export async function processCompanyDiscovery(
     });
 
     if (companyIds.length === 0) {
-      await enqueueFinalization({ searchId, organizationId });
+      await enqueueFinalization({ searchId, organizationId, runToken });
       return;
     }
 
-    for (const companyId of companyIds) {
-      await enqueueEnrichment({ searchId, companyId, organizationId });
-    }
+    await enqueueEnrichmentBulk(
+      companyIds.map((companyId) => ({
+        searchId,
+        companyId,
+        organizationId,
+        runToken
+      }))
+    );
 
     logger.info(
       { searchId, companies: companyIds.length },

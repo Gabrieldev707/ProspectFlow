@@ -1,4 +1,4 @@
-import { type JobStatus, type Prisma, type PrismaClient } from "@prisma/client";
+import { Prisma, type JobStatus, type PrismaClient } from "@prisma/client";
 
 /**
  * JobRecord helpers shared by api (creation) and worker (status updates).
@@ -99,7 +99,19 @@ async function updateJob(
       where: { queue_jobId: { queue, jobId } },
       data
     });
-  } catch {
-    // Job record may not exist for jobs enqueued outside the API; ignore.
+  } catch (error) {
+    // Only "record not found" is expected (jobs enqueued outside the API are
+    // not tracked). Anything else is surfaced so a transient DB failure does
+    // not silently leave a JobRecord stuck in RUNNING.
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2025"
+    ) {
+      return;
+    }
+    console.error(
+      `job-records: failed to update ${queue}/${jobId}:`,
+      error instanceof Error ? error.message : error
+    );
   }
 }

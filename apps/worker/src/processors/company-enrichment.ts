@@ -21,7 +21,7 @@ export async function processCompanyEnrichment(
   job: Job<CompanyEnrichmentJobData>
 ): Promise<void> {
   const prisma = getPrisma();
-  const { companyId, organizationId, searchId } = job.data;
+  const { companyId, organizationId, searchId, runToken } = job.data;
 
   if (searchId) {
     const search = await prisma.search.findUnique({
@@ -77,5 +77,5 @@ export async function processCompanyEnrichment(
     }
   }
 
-  await enqueueWebsiteAnalysis({ companyId, organizationId, searchId });
+  await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
 }

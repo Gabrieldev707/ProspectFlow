@@ -1,7 +1,9 @@
 import { getPrisma, type Prisma } from "@prospectflow/database";
 import {
+  OPPORTUNITY_STATUS_LABELS,
   type ListOpportunitiesQuery,
   type OpportunityDTO,
+  type OpportunityStatus,
   type PaginatedDTO,
   type UpdateOpportunityInput
 } from "@prospectflow/shared";
@@ -13,18 +15,8 @@ import {
   serializeWebsiteAnalysis
 } from "../../lib/serializers.js";
 
-const STATUS_LABELS: Record<string, string> = {
-  NEW: "Nova",
-  REVIEWED: "Analisada",
-  CONTACT_READY: "Pronta para contato",
-  CONTACTED: "Contatada",
-  REPLIED: "Respondeu",
-  MEETING: "Reunião",
-  PROPOSAL: "Proposta",
-  WON: "Ganha",
-  LOST: "Perdida",
-  ARCHIVED: "Arquivada"
-};
+const statusLabel = (status: string): string =>
+  OPPORTUNITY_STATUS_LABELS[status as OpportunityStatus] ?? status;
 
 export class OpportunityService {
   private get prisma() {
@@ -156,7 +148,7 @@ export class OpportunityService {
           opportunityId: opportunity.id,
           userId,
           type: "STATUS_CHANGE",
-          title: `Status alterado: ${STATUS_LABELS[opportunity.status] ?? opportunity.status} → ${STATUS_LABELS[input.status] ?? input.status}`,
+          title: `Status alterado: ${statusLabel(opportunity.status)} → ${statusLabel(input.status)}`,
           metadataJson: { from: opportunity.status, to: input.status }
         }
       });

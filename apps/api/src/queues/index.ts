@@ -5,7 +5,6 @@ import {
   JOB_DEFAULTS,
   QUEUES,
   type CompanyDiscoveryJobData,
-  type OpportunityScoringJobData,
   type QueueName,
   type WebsiteAnalysisJobData
 } from "@prospectflow/shared";
@@ -56,15 +55,6 @@ export async function enqueueWebsiteAnalysis(
 ): Promise<string> {
   const job = await getQueue(QUEUES.WEBSITE_ANALYSIS).add("analyze", data, {
     jobId: `website_${data.companyId}_${Date.now()}`
-  });
-  return job.id ?? "";
-}
-
-export async function enqueueOpportunityScoring(
-  data: OpportunityScoringJobData
-): Promise<string> {
-  const job = await getQueue(QUEUES.OPPORTUNITY_SCORING).add("score", data, {
-    jobId: `scoring_${data.companyId}_${Date.now()}`
   });
   return job.id ?? "";
 }

@@ -38,18 +38,8 @@ export const PRIORITY_BADGE: Record<OpportunityPriority, string> = {
   VERY_HIGH: "badge-violet"
 };
 
-export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
-  NEW: "Nova",
-  REVIEWED: "Analisada",
-  CONTACT_READY: "Pronta p/ contato",
-  CONTACTED: "Contatada",
-  REPLIED: "Respondeu",
-  MEETING: "Reunião",
-  PROPOSAL: "Proposta",
-  WON: "Ganha",
-  LOST: "Perdida",
-  ARCHIVED: "Arquivada"
-};
+// Single source shared with the API (activity titles must match the UI).
+export { OPPORTUNITY_STATUS_LABELS } from "@prospectflow/shared";
 
 export const OPPORTUNITY_STATUS_BADGE: Record<OpportunityStatus, string> = {
   NEW: "badge-gray",

@@ -50,24 +50,39 @@ export class SearchService {
       throw error;
     }
 
-    const search = await this.prisma.search.create({
-      data: {
-        organizationId,
-        createdById: userId,
-        name: input.name,
-        country: input.country,
-        state: input.state,
-        city: input.city,
-        district: input.district ?? null,
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
-        radiusKm: input.radiusKm,
-        niche: input.niche,
-        keywords: input.keywords,
-        maxResults: input.maxResults,
-        status: "DRAFT"
-      }
-    });
+    let search;
+    try {
+      search = await this.prisma.search.create({
+        data: {
+          organizationId,
+          createdById: userId,
+          name: input.name,
+          country: input.country,
+          state: input.state,
+          city: input.city,
+          district: input.district ?? null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          radiusKm: input.radiusKm,
+          niche: input.niche,
+          keywords: input.keywords,
+          maxResults: input.maxResults,
+          status: "DRAFT"
+        }
+      });
+    } catch (error) {
+      // The credit was already debited; give it back if the search was not created.
+      await this.credits
+        .add({
+          organizationId,
+          amount: CREDIT_COSTS.SEARCH_CREATE,
+          description: `Estorno — criação de pesquisa falhou: ${input.name}`,
+          type: "REFUND",
+          referenceType: "SEARCH"
+        })
+        .catch(() => undefined);
+      throw error;
+    }
 
     return serializeSearch(search);
   }
@@ -101,12 +116,14 @@ export class SearchService {
   async run(organizationId: string, searchId: string): Promise<SearchDTO> {
     const search = await this.findOwned(organizationId, searchId);
 
-    if (search.status === "RUNNING" || search.status === "QUEUED") {
-      throw new ConflictError("Esta pesquisa já está em processamento");
-    }
-
-    const updated = await this.prisma.search.update({
-      where: { id: search.id },
+    // Conditional update = atomic claim: two concurrent run() calls cannot
+    // both pass a status check and enqueue duplicate discovery jobs.
+    const claimed = await this.prisma.search.updateMany({
+      where: {
+        id: search.id,
+        organizationId,
+        status: { notIn: ["QUEUED", "RUNNING"] }
+      },
       data: {
         status: "QUEUED",
         errorMessage: null,
@@ -115,6 +132,12 @@ export class SearchService {
         processedCompanies: 0
       }
     });
+
+    if (claimed.count === 0) {
+      throw new ConflictError("Esta pesquisa já está em processamento");
+    }
+
+    const updated = await this.findOwned(organizationId, searchId);
 
     const jobId = await enqueueCompanyDiscovery({ searchId: search.id, organizationId });
     await upsertJobRecord(this.prisma, {

@@ -116,7 +116,7 @@ cp .env.example .env
 pnpm install
 pnpm docker:infra
 pnpm db:migrate
-pnpm dev
+npm run dev
 ```
 
 Para executar os serviços separadamente:
@@ -157,7 +157,7 @@ Em produção, substitua obrigatoriamente `JWT_SECRET` e `JWT_REFRESH_SECRET` po
 
 | Comando | Descrição |
 | --- | --- |
-| `pnpm dev` | inicia web, API e worker em modo de desenvolvimento |
+| `npm run dev` | inicia web, API e worker juntos em modo de desenvolvimento |
 | `pnpm build` | gera os builds de todos os workspaces |
 | `pnpm typecheck` | valida TypeScript em todo o monorepo |
 | `pnpm lint` | executa o ESLint |

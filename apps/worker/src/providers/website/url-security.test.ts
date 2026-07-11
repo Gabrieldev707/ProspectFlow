@@ -81,7 +81,23 @@ describe("isPrivateAddress", () => {
     expect(isPrivateAddress("::ffff:192.168.0.1")).toBe(true);
   });
 
+  it("bloqueia IPv4 mapeado em IPv6 na forma hexadecimal", () => {
+    // ::ffff:7f00:1 === ::ffff:127.0.0.1
+    expect(isPrivateAddress("::ffff:7f00:1")).toBe(true);
+    // ::ffff:a9fe:a9fe === ::ffff:169.254.169.254 (metadata da cloud)
+    expect(isPrivateAddress("::ffff:a9fe:a9fe")).toBe(true);
+    // ::ffff:808:808 === 8.8.8.8 — público
+    expect(isPrivateAddress("::ffff:808:808")).toBe(false);
+  });
+
   it("permite IPv6 público", () => {
     expect(isPrivateAddress("2606:4700:4700::1111")).toBe(false);
+    expect(isPrivateAddress("2001:4860:4860::8888")).toBe(false);
+  });
+
+  it("normaliza formas numéricas de IPv4 via WHATWG URL", () => {
+    // new URL normaliza 2130706433 -> 127.0.0.1; o sanitizeUrl deve bloquear.
+    expect(() => sanitizeUrl("http://2130706433/")).toThrow(UnsafeUrlError);
+    expect(() => sanitizeUrl("http://0x7f000001/")).toThrow(UnsafeUrlError);
   });
 });

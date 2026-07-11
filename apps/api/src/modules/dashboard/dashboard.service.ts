@@ -1,10 +1,10 @@
 import { getPrisma } from "@prospectflow/database";
 import {
+  FUNNEL_STATUS_ORDER,
   type DashboardCitySliceDTO,
   type DashboardFunnelStageDTO,
   type DashboardServiceSliceDTO,
   type DashboardSummaryDTO,
-  type OpportunityStatus,
   type RecommendedService
 } from "@prospectflow/shared";
 import { serializeActivity } from "../../lib/serializers.js";
@@ -60,18 +60,6 @@ export class DashboardService {
   }
 
   async funnel(organizationId: string): Promise<DashboardFunnelStageDTO[]> {
-    const statusOrder: OpportunityStatus[] = [
-      "NEW",
-      "REVIEWED",
-      "CONTACT_READY",
-      "CONTACTED",
-      "REPLIED",
-      "MEETING",
-      "PROPOSAL",
-      "WON",
-      "LOST"
-    ];
-
     const counts = await this.prisma.opportunity.groupBy({
       by: ["status"],
       where: { organizationId },
@@ -80,7 +68,7 @@ export class DashboardService {
 
     const byStatus = new Map(counts.map((entry) => [entry.status, entry._count._all]));
 
-    return statusOrder.map((status) => ({
+    return FUNNEL_STATUS_ORDER.map((status) => ({
       status,
       count: byStatus.get(status) ?? 0
     }));
@@ -101,20 +89,19 @@ export class DashboardService {
   }
 
   async cities(organizationId: string): Promise<DashboardCitySliceDTO[]> {
-    const opportunities = await this.prisma.opportunity.findMany({
-      where: { organizationId },
-      select: { company: { select: { city: true } } },
-      take: 10_000
+    // Aggregate in the database — loading every opportunity into memory
+    // truncates the ranking for large organizations.
+    const groups = await this.prisma.company.groupBy({
+      by: ["city"],
+      where: { organizationId, opportunities: { some: { organizationId } } },
+      _count: { _all: true }
     });
 
-    const counter = new Map<string, number>();
-    for (const item of opportunities) {
-      const city = item.company.city ?? "Sem cidade";
-      counter.set(city, (counter.get(city) ?? 0) + 1);
-    }
-
-    return [...counter.entries()]
-      .map(([city, count]) => ({ city, count }))
+    return groups
+      .map((group) => ({
+        city: group.city ?? "Sem cidade",
+        count: group._count._all
+      }))
       .sort((a, b) => b.count - a.count)
       .slice(0, 10);
   }

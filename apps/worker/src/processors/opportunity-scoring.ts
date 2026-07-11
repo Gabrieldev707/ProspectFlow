@@ -84,7 +84,18 @@ export async function processOpportunityScoring(
   job: Job<OpportunityScoringJobData>
 ): Promise<void> {
   const prisma = getPrisma();
-  const { companyId, organizationId, searchId } = job.data;
+  const { companyId, organizationId, searchId, runToken } = job.data;
+
+  if (searchId) {
+    const search = await prisma.search.findUnique({
+      where: { id: searchId },
+      select: { status: true }
+    });
+    if (search?.status === "CANCELLED") {
+      logger.info({ searchId, companyId }, "scoring: search cancelled, skipping");
+      return;
+    }
+  }
 
   const company = await prisma.company.findFirst({
     where: { id: companyId, organizationId },
@@ -166,16 +177,25 @@ export async function processOpportunityScoring(
   });
 
   if (searchId) {
-    const search = await prisma.search.update({
-      where: { id: searchId },
-      data: { processedCompanies: { increment: 1 } }
+    // Derive progress from persisted opportunities instead of a blind
+    // increment: the upsert above is idempotent, so a retried job cannot
+    // double-count and trigger finalization before all companies are done.
+    const processed = await prisma.opportunity.count({
+      where: {
+        organizationId,
+        company: { searches: { some: { searchId } } }
+      }
     });
 
-    if (
-      search.totalCompanies > 0 &&
-      search.processedCompanies >= search.totalCompanies
-    ) {
-      await enqueueFinalization({ searchId, organizationId });
+    const search = await prisma.search.update({
+      where: { id: searchId },
+      data: { processedCompanies: processed }
+    });
+
+    if (search.totalCompanies > 0 && processed >= search.totalCompanies) {
+      // Deduped by runToken-derived jobId — safe to call from every job
+      // that crosses the threshold.
+      await enqueueFinalization({ searchId, organizationId, runToken });
     }
   }
 }
