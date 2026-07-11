@@ -22,6 +22,14 @@ export const OpportunityPriority = {
 export type OpportunityPriority =
   (typeof OpportunityPriority)[keyof typeof OpportunityPriority];
 
+export const ConfidenceLevel = {
+  LOW: "LOW",
+  MEDIUM: "MEDIUM",
+  HIGH: "HIGH"
+} as const;
+export type ConfidenceLevel =
+  (typeof ConfidenceLevel)[keyof typeof ConfidenceLevel];
+
 export const RecommendedService = {
   LANDING_PAGE: "LANDING_PAGE",
   INSTITUTIONAL_WEBSITE: "INSTITUTIONAL_WEBSITE",
@@ -110,12 +118,43 @@ export const WebsiteAnalysisStatus = {
 export type WebsiteAnalysisStatus =
   (typeof WebsiteAnalysisStatus)[keyof typeof WebsiteAnalysisStatus];
 
+export const SearchDataSource = {
+  GOOGLE_PLACES: "GOOGLE_PLACES",
+  MOCK: "MOCK",
+  IMPORTED: "IMPORTED"
+} as const;
+export type SearchDataSource = (typeof SearchDataSource)[keyof typeof SearchDataSource];
+
 export const BusinessStatus = {
   OPERATIONAL: "OPERATIONAL",
   CLOSED_TEMPORARILY: "CLOSED_TEMPORARILY",
   CLOSED_PERMANENTLY: "CLOSED_PERMANENTLY"
 } as const;
 export type BusinessStatus = (typeof BusinessStatus)[keyof typeof BusinessStatus];
+
+export const ProposalStatus = {
+  DRAFT: "DRAFT",
+  READY: "READY",
+  SENT: "SENT",
+  VIEWED: "VIEWED",
+  NEGOTIATING: "NEGOTIATING",
+  ACCEPTED: "ACCEPTED",
+  REJECTED: "REJECTED",
+  EXPIRED: "EXPIRED",
+  CANCELLED: "CANCELLED"
+} as const;
+export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus];
+
+export const ProposalItemType = {
+  SERVICE: "SERVICE",
+  OPTIONAL: "OPTIONAL",
+  MAINTENANCE: "MAINTENANCE",
+  HOSTING: "HOSTING",
+  DOMAIN: "DOMAIN",
+  DISCOUNT: "DISCOUNT",
+  OTHER: "OTHER"
+} as const;
+export type ProposalItemType = (typeof ProposalItemType)[keyof typeof ProposalItemType];
 
 export const MessageChannel = {
   WHATSAPP: "WHATSAPP",

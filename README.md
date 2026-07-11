@@ -19,20 +19,25 @@
 
 O **ProspectFlow** é uma plataforma de inteligência comercial para freelancers, agências e equipes de vendas B2B. A aplicação encontra empresas por localização e nicho, avalia sua presença digital, calcula um **Opportunity Score** e recomenda o serviço com maior potencial de conversão.
 
-Do primeiro sinal até o fechamento, cada oportunidade pode ser acompanhada em um CRM visual, com diagnósticos e mensagens personalizados por IA.
+> O projeto opera atualmente em **modo single-user**: cada usuário utiliza automaticamente sua organização padrão. Os identificadores e relacionamentos multi-tenant foram preservados para isolamento dos dados e futura expansão SaaS. Consulte [a documentação operacional](docs/crm-intelligence-single-user.md).
+
+Do primeiro sinal até o fechamento, cada oportunidade pode ser acompanhada em um CRM visual, com diagnóstico, mensagens e propostas gerados pelo **Sistema** — um motor de regras de negócio e templates internos, sem dependência de IA (a arquitetura permanece pronta para acoplar um provider de IA no futuro).
 
 > O envio de mensagens é sempre manual. O ProspectFlow não dispara campanhas automaticamente, não contorna CAPTCHAs e não coleta dados privados.
 
 ## Principais recursos
 
-- Pesquisa de empresas por cidade, bairro, raio e segmento;
+- Pesquisa de empresas **reais via Google Places** por cidade, bairro, raio e segmento (mocks apenas em testes);
+- rastreabilidade da fonte de dados: cada pesquisa registra origem, data de coleta, requisições e custo estimado;
 - enriquecimento de dados e análise técnica de websites em background;
-- score de oportunidade de `0–100`, com motivos e prioridade;
-- recomendação automática de landing page, site institucional, e-commerce, sistema web, redesign ou SEO;
-- diagnóstico, mensagem comercial e follow-up assistidos por IA;
-- funil CRM em Kanban e timeline de atividades;
-- dashboard com métricas, distribuição de scores e andamento do pipeline;
-- arquitetura multi-tenant, créditos transacionais e providers substituíveis;
+- score de oportunidade de `0–100`, com composição rastreável, confiança e prioridade;
+- recomendação automática de serviço com alternativas e nível de confiança;
+- diagnóstico, mensagem comercial e follow-up gerados por regras e templates internos;
+- **módulo de propostas**: escopo sugerido por serviço, precificação com Decimal, numeração `PF-ANO-000000`, editor em etapas e **exportação em PDF**;
+- insights de nicho calculados somente a partir de pesquisas reais;
+- funil CRM em Kanban com transições validadas e timeline de atividades;
+- dashboard com métricas, taxas do funil e valores de propostas;
+- arquitetura multi-tenant, créditos transacionais com idempotência e estorno;
 - proteção SSRF no analisador de sites e autenticação com rotação de refresh token.
 
 ## Como funciona
@@ -67,7 +72,9 @@ company-discovery → company-enrichment → website-analysis
 | API | Fastify 5, Zod, JWT, Swagger | autenticação, regras de negócio e endpoints REST |
 | Worker | BullMQ, Redis, Pino | descoberta, enriquecimento, análise e scoring |
 | Dados | PostgreSQL 16, Prisma 6 | persistência multi-tenant, créditos e histórico |
-| IA | OpenAI ou provider mock | diagnósticos e mensagens comerciais |
+| Coleta | Google Places API (New) | empresas reais com controle de custo por etapa |
+| Conteúdo | Sistema de regras e templates internos | diagnósticos, mensagens e propostas (sem IA) |
+| PDF | playwright-core + Chrome/Edge local | exportação de propostas em A4 |
 | Infra | pnpm workspaces, Docker Compose, Nginx | monorepo, build e execução local |
 
 ```text
@@ -139,19 +146,28 @@ O seed também cria a pesquisa de exemplo **“Clínicas odontológicas em Moema
 
 ## Configuração
 
-Copie `.env.example` para `.env`. A aplicação funciona sem chaves externas usando os providers mock padrão.
+Copie `.env.example` para `.env`.
+
+> **Dados reais são obrigatórios no fluxo normal.** O Google Places é a única fonte de empresas em desenvolvimento e produção. Sem uma chave válida, a pesquisa falha com uma mensagem clara na interface — não existe fallback silencioso para mocks (permitidos apenas com `NODE_ENV=test` ou `ALLOW_MOCK_PROVIDERS=true`).
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `PLACES_PROVIDER` | `mock` | `mock` ou `google` |
-| `GOOGLE_PLACES_API_KEY` | — | chave usada pelo provider Google Places |
-| `AI_PROVIDER` | `mock` | `mock` ou `openai` |
-| `OPENAI_API_KEY` | — | chave usada pelo provider OpenAI |
-| `OPENAI_MODEL` | `gpt-4o-mini` | modelo configurado para geração |
+| `PLACES_PROVIDER` | `google` | fonte de empresas (`google`; `mock` somente em testes) |
+| `GOOGLE_PLACES_API_KEY` | — | chave da Places API (New) — nunca exposta ao frontend |
+| `ALLOW_MOCK_PROVIDERS` | `false` | libera mocks fora de `NODE_ENV=test` (não usar em produção) |
+| `PLACES_REQUEST_TIMEOUT_MS` | `15000` | timeout por requisição ao provider |
+| `PLACES_MAX_RETRIES` | `2` | tentativas extras em erros 429/5xx |
+| `MAX_SEARCH_RESULTS` | `60` | limite por pesquisa (teto do Text Search) |
+| `AI_PROVIDER` | `system` | `system` (templates internos), `openai` reservado para o futuro |
+| `PROPOSAL_PDF_TIMEOUT_MS` | `30000` | timeout da renderização do PDF |
 | `DATABASE_URL` | PostgreSQL local | conexão principal do Prisma |
 | `REDIS_URL` | Redis local | filas e processamento assíncrono |
 
 Em produção, substitua obrigatoriamente `JWT_SECRET` e `JWT_REFRESH_SECRET` por valores fortes e exclusivos.
+
+### Exportação de PDF
+
+O PDF usa `playwright-core` com um Chromium local: **Google Chrome ou Microsoft Edge** já instalados são detectados automaticamente (nenhum download é necessário no Windows). Sem nenhum navegador compatível, o endpoint responde com instrução clara de instalação. A geração custa **1 crédito por proposta** (regerar o mesmo PDF não cobra novamente; falha na geração estorna o crédito).
 
 ## Scripts disponíveis
 
@@ -181,7 +197,7 @@ Em produção, substitua obrigatoriamente `JWT_SECRET` e `JWT_REFRESH_SECRET` po
 
 ## API
 
-A API REST usa o prefixo `/api/v1` e expõe os módulos `auth`, `searches`, `companies`, `opportunities`, `crm`, `dashboard` e `credits`.
+A API REST usa o prefixo `/api/v1` e expõe os módulos `auth`, `searches`, `companies`, `opportunities`, `crm`, `dashboard`, `credits`, `insights` e `proposals`.
 
 Com a aplicação ativa, consulte contratos, schemas e respostas diretamente no [Swagger UI](http://localhost:3333/docs).
 

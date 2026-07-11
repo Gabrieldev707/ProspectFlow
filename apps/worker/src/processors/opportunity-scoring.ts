@@ -1,5 +1,9 @@
 import { type Job } from "bullmq";
-import { getPrisma, type WebsiteAnalysis } from "@prospectflow/database";
+import {
+  getPrisma,
+  type Prisma,
+  type WebsiteAnalysis
+} from "@prospectflow/database";
 import {
   BusinessStatus,
   opportunityScoringService,
@@ -34,6 +38,7 @@ function buildWebsiteInput(
     // Analysis unavailable: neutral input (adds no signals either way).
     return {
       exists: true,
+      analysisAvailable: false,
       isDown: false,
       hasSsl: websiteUrl.startsWith("https"),
       isResponsive: true,
@@ -49,6 +54,7 @@ function buildWebsiteInput(
   if (analysis.status === "UNREACHABLE" || analysis.status === "FAILED") {
     return {
       exists: true,
+      analysisAvailable: true,
       isDown: true,
       hasSsl: false,
       isResponsive: false,
@@ -63,6 +69,7 @@ function buildWebsiteInput(
 
   return {
     exists: true,
+    analysisAvailable: true,
     isDown: false,
     hasSsl: analysis.hasSsl ?? false,
     isResponsive: analysis.hasResponsiveSignals ?? false,
@@ -131,6 +138,7 @@ export async function processOpportunityScoring(
 
   const recommendation = serviceRecommendationEngine.recommend({
     category: company.category,
+    subCategory: company.subCategory,
     niche: company.category,
     name: company.name,
     reviewsCount: company.reviewsCount,
@@ -144,7 +152,7 @@ export async function processOpportunityScoring(
   const summary =
     scoring.reasons.length > 0
       ? scoring.reasons.slice(0, 3).join(". ")
-      : recommendation.rationale;
+      : recommendation.reasons[0] ?? "Levantamento necessário";
 
   await prisma.opportunity.upsert({
     where: {
@@ -155,23 +163,43 @@ export async function processOpportunityScoring(
       companyId: company.id,
       score: scoring.score,
       priority: scoring.priority,
-      recommendedService: recommendation.service,
+      recommendedService: recommendation.primaryService,
       estimatedTicketMin: recommendation.estimatedTicketMin || null,
       estimatedTicketMax: recommendation.estimatedTicketMax || null,
       summary,
       reasonsJson: scoring.reasons,
       risksJson: scoring.risks,
+      scoreBreakdownJson: scoring.breakdown as unknown as Prisma.InputJsonValue,
+      scorePositivePoints: scoring.positivePoints,
+      scoreNegativePoints: scoring.negativePoints,
+      scoreConfidence: scoring.confidence,
+      scoreConfidenceReason: scoring.confidenceReason,
+      scoreMissingDataJson: scoring.missingInformation,
+      recommendationAlternativesJson: recommendation.alternatives,
+      recommendationConfidence: recommendation.confidence,
+      recommendationReasonsJson: recommendation.reasons,
+      recommendationMissingDataJson: recommendation.missingInformation,
       status: "NEW"
     },
     update: {
       score: scoring.score,
       priority: scoring.priority,
-      recommendedService: recommendation.service,
+      recommendedService: recommendation.primaryService,
       estimatedTicketMin: recommendation.estimatedTicketMin || null,
       estimatedTicketMax: recommendation.estimatedTicketMax || null,
       summary,
       reasonsJson: scoring.reasons,
-      risksJson: scoring.risks
+      risksJson: scoring.risks,
+      scoreBreakdownJson: scoring.breakdown as unknown as Prisma.InputJsonValue,
+      scorePositivePoints: scoring.positivePoints,
+      scoreNegativePoints: scoring.negativePoints,
+      scoreConfidence: scoring.confidence,
+      scoreConfidenceReason: scoring.confidenceReason,
+      scoreMissingDataJson: scoring.missingInformation,
+      recommendationAlternativesJson: recommendation.alternatives,
+      recommendationConfidence: recommendation.confidence,
+      recommendationReasonsJson: recommendation.reasons,
+      recommendationMissingDataJson: recommendation.missingInformation
       // status and favorite are user-owned after creation — never reset.
     }
   });

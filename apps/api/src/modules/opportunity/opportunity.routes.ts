@@ -5,11 +5,13 @@ import {
   generateFollowUpSchema,
   generateMessageSchema,
   listOpportunitiesQuerySchema,
+  transitionOpportunitySchema,
   updateOpportunitySchema
 } from "@prospectflow/shared";
 import { authenticate, requireAuth } from "../../lib/authenticate.js";
 import { aiAnalysisService } from "../ai/ai.service.js";
 import { opportunityService } from "./opportunity.service.js";
+import { opportunityStatusTransitionService } from "./opportunity-status-transition.service.js";
 
 const opportunityParamsSchema = z.object({ id: z.string().min(1) });
 
@@ -69,6 +71,45 @@ export async function opportunityRoutes(app: FastifyInstance): Promise<void> {
     }
   );
 
+  router.get(
+    "/:id/transitions",
+    {
+      schema: {
+        tags: ["opportunities", "crm"],
+        summary: "Lista as próximas transições válidas da oportunidade",
+        params: opportunityParamsSchema
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return opportunityStatusTransitionService.options(
+        auth.organizationId,
+        request.params.id
+      );
+    }
+  );
+
+  router.post(
+    "/:id/status",
+    {
+      schema: {
+        tags: ["opportunities", "crm"],
+        summary: "Move a oportunidade usando as regras do funil",
+        params: opportunityParamsSchema,
+        body: transitionOpportunitySchema
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return opportunityStatusTransitionService.transition(
+        auth.organizationId,
+        request.params.id,
+        auth.userId,
+        request.body
+      );
+    }
+  );
+
   router.post(
     "/:id/favorite",
     {
@@ -95,7 +136,11 @@ export async function opportunityRoutes(app: FastifyInstance): Promise<void> {
     },
     async (request) => {
       const auth = requireAuth(request);
-      return aiAnalysisService.generateDiagnosis(auth.organizationId, request.params.id);
+      return aiAnalysisService.generateDiagnosis(
+        auth.organizationId,
+        auth.userId,
+        request.params.id
+      );
     }
   );
 

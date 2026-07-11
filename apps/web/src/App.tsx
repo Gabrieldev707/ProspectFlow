@@ -11,6 +11,9 @@ import { DashboardPage } from "./pages/DashboardPage.js";
 import { LoginPage } from "./pages/LoginPage.js";
 import { NewSearchPage } from "./pages/NewSearchPage.js";
 import { OpportunitiesPage } from "./pages/OpportunitiesPage.js";
+import { NewProposalPage } from "./pages/NewProposalPage.js";
+import { ProposalEditorPage } from "./pages/ProposalEditorPage.js";
+import { ProposalsPage } from "./pages/ProposalsPage.js";
 import { RegisterPage } from "./pages/RegisterPage.js";
 import { SearchDetailPage } from "./pages/SearchDetailPage.js";
 import { SearchesPage } from "./pages/SearchesPage.js";
@@ -101,6 +104,11 @@ export function App() {
               <Route path="companies" element={<CompaniesPage />} />
               <Route path="companies/:companyId" element={<CompanyDetailPage />} />
               <Route path="crm" element={<CRMPage />} />
+              <Route path="proposals" element={<ProposalsPage />} />
+              <Route path="proposals/new" element={<NewProposalPage />} />
+              <Route path="proposals/:proposalId" element={<ProposalEditorPage />} />
+              <Route path="proposals/:proposalId/edit" element={<ProposalEditorPage />} />
+              <Route path="proposals/:proposalId/preview" element={<ProposalEditorPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/app" replace />} />

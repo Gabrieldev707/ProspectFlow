@@ -61,6 +61,24 @@ export interface PlacesProvider {
   getCompanyDetails(externalId: string): Promise<ExternalCompanyDetails | null>;
 }
 
+/** Request/cost accounting for paid providers (spec section 7). */
+export interface PlacesProviderMetrics {
+  searchRequestCount: number;
+  detailsRequestCount: number;
+  /** Rough USD estimate — for internal cost visibility only. */
+  estimatedCost: number;
+}
+
+export interface MeteredPlacesProvider extends PlacesProvider {
+  getMetrics(): PlacesProviderMetrics;
+}
+
+export function isMeteredPlacesProvider(
+  provider: PlacesProvider
+): provider is MeteredPlacesProvider {
+  return typeof (provider as MeteredPlacesProvider).getMetrics === "function";
+}
+
 // ---------------------------------------------------------------------------
 // Website analyzer contract (spec sections 8.4 and 18)
 // ---------------------------------------------------------------------------

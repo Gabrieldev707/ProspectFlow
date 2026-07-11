@@ -112,14 +112,14 @@ export async function searchRoutes(app: FastifyInstance): Promise<void> {
     {
       schema: {
         tags: ["searches"],
-        summary: "Exclui uma pesquisa",
+        summary: "Exclui uma pesquisa e seus dados exclusivos",
         params: searchParamsSchema
       }
     },
     async (request, reply) => {
       const auth = requireAuth(request);
-      await searchService.delete(auth.organizationId, request.params.id);
-      return reply.code(204).send();
+      const result = await searchService.delete(auth.organizationId, request.params.id);
+      return reply.code(200).send(result);
     }
   );
 }

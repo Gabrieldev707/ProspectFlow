@@ -1,11 +1,17 @@
 import { type Job } from "bullmq";
 import { getPrisma } from "@prospectflow/database";
 import {
+  PLACES_NOT_CONFIGURED_MESSAGE,
+  SEARCH_ERROR_CODES,
   type CompanyDiscoveryJobData,
   type ExternalCompany
 } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
-import { getPlacesProvider } from "../providers/places/factory.js";
+import {
+  PlacesConfigurationError,
+  getPlacesProvider
+} from "../providers/places/factory.js";
+import { SearchPlanner } from "../providers/places/search-planner.js";
 import { enqueueEnrichmentBulk, enqueueFinalization } from "../queues.js";
 
 export function normalizeCompanyName(name: string): string {
@@ -47,12 +53,34 @@ export async function processCompanyDiscovery(
 
   await prisma.search.update({
     where: { id: searchId },
-    data: { status: "RUNNING", startedAt: new Date() }
+    data: { status: "RUNNING", startedAt: new Date(), errorCode: null }
   });
 
+  // Missing/forbidden provider configuration is NOT retriable: fail the
+  // search loudly with a stable error code (spec: no silent mock fallback).
+  let provider;
   try {
-    const provider = getPlacesProvider();
-    const externals = await provider.searchCompanies({
+    provider = getPlacesProvider();
+  } catch (error) {
+    if (error instanceof PlacesConfigurationError) {
+      logger.error({ searchId, code: error.code }, "discovery: places not configured");
+      await prisma.search.update({
+        where: { id: searchId },
+        data: {
+          status: "FAILED",
+          errorCode: error.code,
+          errorMessage: PLACES_NOT_CONFIGURED_MESSAGE,
+          finishedAt: new Date()
+        }
+      });
+      return;
+    }
+    throw error;
+  }
+
+  try {
+    const planner = new SearchPlanner(provider);
+    const { companies: externals, metrics } = await planner.execute({
       country: search.country,
       state: search.state,
       city: search.city,
@@ -122,11 +150,29 @@ export async function processCompanyDiscovery(
         },
         update: {
           // Refresh volatile data on rediscovery.
+          name: external.name,
+          normalizedName: normalizeCompanyName(external.name),
+          category: external.category ?? undefined,
+          subCategory: external.subCategory ?? undefined,
           rating: external.rating,
           reviewsCount: external.reviewsCount,
           businessStatus: external.businessStatus,
           phone: external.phone ?? undefined,
-          websiteUrl: external.websiteUrl ?? undefined
+          whatsapp: external.whatsapp ?? undefined,
+          email: external.email ?? undefined,
+          websiteUrl: external.websiteUrl ?? undefined,
+          instagramUrl: external.instagramUrl ?? undefined,
+          facebookUrl: external.facebookUrl ?? undefined,
+          linkedinUrl: external.linkedinUrl ?? undefined,
+          googleMapsUrl: external.googleMapsUrl ?? undefined,
+          addressLine: external.addressLine ?? undefined,
+          district: external.district ?? undefined,
+          city: external.city ?? undefined,
+          state: external.state ?? undefined,
+          country: external.country ?? undefined,
+          postalCode: external.postalCode ?? undefined,
+          latitude: external.latitude ?? undefined,
+          longitude: external.longitude ?? undefined
         }
       });
 
@@ -140,9 +186,24 @@ export async function processCompanyDiscovery(
       await job.updateProgress(Math.round((position / unique.length) * 100));
     }
 
+    const isRealData = provider.name === "google";
     await prisma.search.update({
       where: { id: searchId },
-      data: { totalCompanies: companyIds.length, processedCompanies: 0 }
+      data: {
+        totalCompanies: companyIds.length,
+        processedCompanies: 0,
+        dataSource: isRealData ? "GOOGLE_PLACES" : "MOCK",
+        providerName: provider.name,
+        isDemoData: !isRealData,
+        collectedAt: new Date(),
+        providerRequestId: runToken,
+        providerMetadata: {
+          query: metrics.query,
+          searchRequestCount: metrics.searchRequestCount,
+          detailsRequestCount: 0
+        },
+        providerCostEstimate: metrics.estimatedCost
+      }
     });
 
     if (companyIds.length === 0) {
@@ -168,6 +229,7 @@ export async function processCompanyDiscovery(
       where: { id: searchId },
       data: {
         status: "FAILED",
+        errorCode: SEARCH_ERROR_CODES.PLACES_REQUEST_FAILED,
         errorMessage: error instanceof Error ? error.message.slice(0, 500) : "Erro desconhecido",
         finishedAt: new Date()
       }

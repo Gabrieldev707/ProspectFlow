@@ -1,6 +1,9 @@
 packages:
   - "apps/*"
   - "packages/*"
+saveWorkspaceProtocol: rolling
+preferWorkspacePackages: true
+networkConcurrency: 4
 overrides:
   ioredis: 5.10.1
 allowBuilds:

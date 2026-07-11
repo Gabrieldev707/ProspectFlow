@@ -1,9 +1,7 @@
-import { getPrisma, type Prisma } from "@prospectflow/database";
+import { getPrisma, Prisma } from "@prospectflow/database";
 import {
-  OPPORTUNITY_STATUS_LABELS,
   type ListOpportunitiesQuery,
   type OpportunityDTO,
-  type OpportunityStatus,
   type PaginatedDTO,
   type UpdateOpportunityInput
 } from "@prospectflow/shared";
@@ -14,9 +12,7 @@ import {
   serializeOpportunity,
   serializeWebsiteAnalysis
 } from "../../lib/serializers.js";
-
-const statusLabel = (status: string): string =>
-  OPPORTUNITY_STATUS_LABELS[status as OpportunityStatus] ?? status;
+import { opportunityStatusTransitionService } from "./opportunity-status-transition.service.js";
 
 export class OpportunityService {
   private get prisma() {
@@ -27,22 +23,49 @@ export class OpportunityService {
     organizationId: string,
     query: ListOpportunitiesQuery
   ): Promise<PaginatedDTO<OpportunityDTO>> {
+    const hasWebsite = query.withoutWebsite === true ? false : query.hasWebsite;
+    const websiteCompanyIds =
+      query.weakWebsite === true || query.websiteDown === true
+        ? await this.companyIdsByWebsiteHealth(
+            organizationId,
+            query.weakWebsite === true,
+            query.websiteDown === true
+          )
+        : null;
     const companyFilter: Prisma.CompanyWhereInput = {
       ...(query.search
         ? { name: { contains: query.search, mode: "insensitive" } }
         : {}),
       ...(query.city ? { city: { equals: query.city, mode: "insensitive" } } : {}),
-      ...(query.state ? { state: { equals: query.state, mode: "insensitive" } } : {}),
-      ...(query.niche
-        ? { category: { contains: query.niche, mode: "insensitive" } }
+      ...(query.district
+        ? { district: { equals: query.district, mode: "insensitive" } }
         : {}),
-      ...(query.hasWebsite === true ? { websiteUrl: { not: null } } : {}),
-      ...(query.hasWebsite === false ? { websiteUrl: null } : {}),
+      ...(query.state ? { state: { equals: query.state, mode: "insensitive" } } : {}),
+      ...(query.category || query.niche
+        ? {
+            category: {
+              contains: query.category ?? query.niche,
+              mode: "insensitive"
+            }
+          }
+        : {}),
+      ...(hasWebsite === true ? { websiteUrl: { not: null } } : {}),
+      ...(hasWebsite === false ? { websiteUrl: null } : {}),
       ...(query.hasPhone === true ? { phone: { not: null } } : {}),
       ...(query.hasPhone === false ? { phone: null } : {}),
+      ...(query.hasWhatsapp === true ? { whatsapp: { not: null } } : {}),
+      ...(query.hasWhatsapp === false ? { whatsapp: null } : {}),
+      ...(query.hasInstagram === true ? { instagramUrl: { not: null } } : {}),
+      ...(query.hasInstagram === false ? { instagramUrl: null } : {}),
       ...(query.hasEmail === true ? { email: { not: null } } : {}),
       ...(query.hasEmail === false ? { email: null } : {}),
-      ...(query.searchId ? { searches: { some: { searchId: query.searchId } } } : {})
+      ...(query.minReviews !== undefined
+        ? { reviewsCount: { gte: query.minReviews } }
+        : {}),
+      ...(query.searchId ? { searches: { some: { searchId: query.searchId } } } : {}),
+      ...(websiteCompanyIds
+        ? { id: { in: websiteCompanyIds } }
+        : {})
     };
 
     const scoreFilter: Prisma.IntFilter = {
@@ -54,17 +77,46 @@ export class OpportunityService {
       organizationId,
       ...(Object.keys(scoreFilter).length > 0 ? { score: scoreFilter } : {}),
       ...(query.priority ? { priority: query.priority } : {}),
+      ...(query.confidence ? { scoreConfidence: query.confidence } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(query.recommendedService
         ? { recommendedService: query.recommendedService }
         : {}),
       ...(query.favorite !== undefined ? { favorite: query.favorite } : {}),
+      ...(query.lastActivityFrom || query.lastActivityTo
+        ? {
+            lastActivityAt: {
+              ...(query.lastActivityFrom ? { gte: query.lastActivityFrom } : {}),
+              ...(query.lastActivityTo ? { lte: query.lastActivityTo } : {})
+            }
+          }
+        : {}),
+      ...(query.noContactDays !== undefined
+        ? {
+            OR: [
+              { lastContactAt: null },
+              {
+                lastContactAt: {
+                  lte: new Date(Date.now() - query.noContactDays * 86_400_000)
+                }
+              }
+            ]
+          }
+        : {}),
       ...(Object.keys(companyFilter).length > 0 ? { company: companyFilter } : {})
     };
 
     const orderBy: Prisma.OpportunityOrderByWithRelationInput =
       query.sortBy === "name"
         ? { company: { name: query.sortOrder } }
+        : query.sortBy === "reviewsCount"
+          ? { company: { reviewsCount: query.sortOrder } }
+          : query.sortBy === "rating"
+            ? { company: { rating: query.sortOrder } }
+            : query.sortBy === "lastActivity"
+              ? { lastActivityAt: { sort: query.sortOrder, nulls: "last" } }
+              : query.sortBy === "inactivity"
+                ? { lastContactAt: { sort: query.sortOrder, nulls: "first" } }
         : query.sortBy === "createdAt"
           ? { createdAt: query.sortOrder }
           : { score: query.sortOrder };
@@ -128,10 +180,35 @@ export class OpportunityService {
       throw new NotFoundError("Oportunidade");
     }
 
+    let statusResult: OpportunityDTO | null = null;
+    if (input.status) {
+      statusResult = await opportunityStatusTransitionService.transition(
+        organizationId,
+        opportunity.id,
+        userId,
+        {
+          to: input.status,
+          confirmed: input.statusConfirmed ?? false,
+          note: input.statusNote,
+          lossReason: input.lossReason
+        }
+      );
+    }
+
+    const hasOtherChanges =
+      input.favorite !== undefined || input.recommendedService !== undefined;
+    if (!hasOtherChanges) {
+      if (statusResult) return statusResult;
+      const unchanged = await this.prisma.opportunity.findUniqueOrThrow({
+        where: { id: opportunity.id },
+        include: { company: true }
+      });
+      return serializeOpportunity(unchanged);
+    }
+
     const updated = await this.prisma.opportunity.update({
       where: { id: opportunity.id },
       data: {
-        ...(input.status ? { status: input.status } : {}),
         ...(input.favorite !== undefined ? { favorite: input.favorite } : {}),
         ...(input.recommendedService
           ? { recommendedService: input.recommendedService }
@@ -139,21 +216,6 @@ export class OpportunityService {
       },
       include: { company: true }
     });
-
-    // Status changes are tracked in the activity timeline (spec section 8.7).
-    if (input.status && input.status !== opportunity.status) {
-      await this.prisma.cRMActivity.create({
-        data: {
-          organizationId,
-          opportunityId: opportunity.id,
-          userId,
-          type: "STATUS_CHANGE",
-          title: `Status alterado: ${statusLabel(opportunity.status)} → ${statusLabel(input.status)}`,
-          metadataJson: { from: opportunity.status, to: input.status }
-        }
-      });
-    }
-
     return serializeOpportunity(updated);
   }
 
@@ -175,6 +237,49 @@ export class OpportunityService {
     });
 
     return serializeOpportunity(updated);
+  }
+
+  private async companyIdsByWebsiteHealth(
+    organizationId: string,
+    weakWebsite: boolean,
+    websiteDown: boolean
+  ): Promise<string[]> {
+    const conditions: Prisma.Sql[] = [];
+    if (weakWebsite) {
+      conditions.push(Prisma.sql`
+        (latest."status" = 'COMPLETED' AND (
+          latest."isOutdated" = true OR
+          latest."seoScore" < 40 OR
+          latest."performanceScore" < 50 OR
+          latest."conversionScore" < 40
+        ))
+      `);
+    }
+    if (websiteDown) {
+      conditions.push(Prisma.sql`latest."status" IN ('UNREACHABLE', 'FAILED')`);
+    }
+
+    const rows = await this.prisma.$queryRaw<Array<{ companyId: string }>>(
+      Prisma.sql`
+        WITH latest AS (
+          SELECT DISTINCT ON (analysis."companyId")
+            analysis."companyId",
+            analysis."status",
+            analysis."isOutdated",
+            analysis."seoScore",
+            analysis."performanceScore",
+            analysis."conversionScore"
+          FROM "website_analyses" AS analysis
+          INNER JOIN "companies" AS company ON company."id" = analysis."companyId"
+          WHERE company."organizationId" = ${organizationId}
+          ORDER BY analysis."companyId", analysis."createdAt" DESC
+        )
+        SELECT latest."companyId"
+        FROM latest
+        WHERE ${Prisma.join(conditions, " OR ")}
+      `
+    );
+    return rows.map((row) => row.companyId);
   }
 }
 

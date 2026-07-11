@@ -24,17 +24,43 @@ export async function processSearchFinalization(
     return;
   }
 
+  // Account for Place Details calls made during enrichment (spec section 7).
+  const detailsRequestCount = await prisma.company.count({
+    where: {
+      organizationId,
+      enrichedAt: { not: null },
+      searches: { some: { searchId } }
+    }
+  });
+
+  const baseMetadata =
+    typeof search.providerMetadata === "object" &&
+    search.providerMetadata !== null &&
+    !Array.isArray(search.providerMetadata)
+      ? search.providerMetadata
+      : {};
+  const searchCost = search.providerCostEstimate
+    ? Number(search.providerCostEstimate)
+    : 0;
+  const COST_PER_DETAILS_REQUEST_USD = 0.017;
+  const detailsCost =
+    search.dataSource === "GOOGLE_PLACES"
+      ? detailsRequestCount * COST_PER_DETAILS_REQUEST_USD
+      : 0;
+
   await prisma.search.update({
     where: { id: searchId },
     data: {
       status: "COMPLETED",
       finishedAt: new Date(),
-      processedCompanies: search.totalCompanies
+      processedCompanies: search.totalCompanies,
+      providerMetadata: { ...baseMetadata, detailsRequestCount },
+      providerCostEstimate: searchCost + detailsCost
     }
   });
 
   logger.info(
-    { searchId, totalCompanies: search.totalCompanies },
+    { searchId, totalCompanies: search.totalCompanies, detailsRequestCount },
     "finalization: search completed"
   );
 }

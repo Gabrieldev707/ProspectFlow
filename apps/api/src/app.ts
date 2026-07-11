@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import fastify, { type FastifyInstance } from "fastify";
+import fastify, { LogController, type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
@@ -19,8 +19,11 @@ import { companyRoutes } from "./modules/company/company.routes.js";
 import { creditsRoutes } from "./modules/credits/credits.routes.js";
 import { crmRoutes } from "./modules/crm/crm.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { insightsRoutes } from "./modules/insights/insights.routes.js";
 import { opportunityRoutes } from "./modules/opportunity/opportunity.routes.js";
+import { proposalRoutes } from "./modules/proposal/proposal.routes.js";
 import { searchRoutes } from "./modules/search/search.routes.js";
+import { settingsRoutes } from "./modules/settings/settings.routes.js";
 
 export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   const app = fastify({
@@ -37,7 +40,7 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
       redact: ["req.headers.authorization", "*.password", "*.passwordHash"]
     },
     genReqId: () => crypto.randomUUID(),
-    disableRequestLogging: true
+    logController: new LogController({ disableRequestLogging: true })
   });
 
   app.setValidatorCompiler(validatorCompiler);
@@ -154,6 +157,9 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   await app.register(crmRoutes, { prefix: `${API_PREFIX}/crm` });
   await app.register(dashboardRoutes, { prefix: `${API_PREFIX}/dashboard` });
   await app.register(creditsRoutes, { prefix: `${API_PREFIX}/credits` });
+  await app.register(insightsRoutes, { prefix: `${API_PREFIX}/insights` });
+  await app.register(proposalRoutes, { prefix: `${API_PREFIX}/proposals` });
+  await app.register(settingsRoutes, { prefix: `${API_PREFIX}/settings` });
 
   return app;
 }

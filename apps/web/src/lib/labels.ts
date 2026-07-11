@@ -2,6 +2,8 @@ import {
   type ActivityType,
   type OpportunityPriority,
   type OpportunityStatus,
+  type ProposalItemType,
+  type ProposalStatus,
   type RecommendedService,
   type SearchStatus
 } from "@prospectflow/shared";
@@ -70,6 +72,49 @@ export const SERVICE_LABELS: Record<RecommendedService, string> = {
   SOCIAL_MEDIA_PAGE: "Presença social",
   UNKNOWN: "A avaliar"
 };
+
+export const PROPOSAL_STATUS_LABELS: Record<ProposalStatus, string> = {
+  DRAFT: "Rascunho",
+  READY: "Pronta",
+  SENT: "Enviada",
+  VIEWED: "Visualizada",
+  NEGOTIATING: "Em negociação",
+  ACCEPTED: "Aceita",
+  REJECTED: "Recusada",
+  EXPIRED: "Expirada",
+  CANCELLED: "Cancelada"
+};
+
+export const PROPOSAL_STATUS_BADGE: Record<ProposalStatus, string> = {
+  DRAFT: "badge-gray",
+  READY: "badge-blue",
+  SENT: "badge-yellow",
+  VIEWED: "badge-yellow",
+  NEGOTIATING: "badge-violet",
+  ACCEPTED: "badge-green",
+  REJECTED: "badge-red",
+  EXPIRED: "badge-gray",
+  CANCELLED: "badge-gray"
+};
+
+export const PROPOSAL_ITEM_TYPE_LABELS: Record<ProposalItemType, string> = {
+  SERVICE: "Serviço",
+  OPTIONAL: "Opcional",
+  MAINTENANCE: "Manutenção",
+  HOSTING: "Hospedagem",
+  DOMAIN: "Domínio",
+  DISCOUNT: "Desconto",
+  OTHER: "Outro"
+};
+
+export function formatCurrency(value: number | null | undefined): string {
+  if (value === null || value === undefined) return "—";
+  return value.toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+    maximumFractionDigits: 2
+  });
+}
 
 export const ACTIVITY_TYPE_LABELS: Record<ActivityType, string> = {
   NOTE: "Nota",

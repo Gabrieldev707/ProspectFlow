@@ -2,30 +2,59 @@ import {
   BusinessStatus,
   type ExternalCompany,
   type ExternalCompanyDetails,
-  type PlacesProvider,
+  type MeteredPlacesProvider,
+  type PlacesProviderMetrics,
   type SearchCompaniesInput
 } from "@prospectflow/shared";
+import { buildSearchQuery } from "./search-planner.js";
+import {
+  parseGoogleAddressComponents,
+  type GoogleAddressComponent
+} from "./address-parser.js";
 
 const SEARCH_URL = "https://places.googleapis.com/v1/places:searchText";
 const DETAILS_URL = "https://places.googleapis.com/v1/places";
 
+/**
+ * Cost control (spec section 7): the search stage requests ONLY discovery
+ * fields (identity, address, location, category, status, rating). Contact
+ * fields (phone, website, maps url, hours) are fetched per-company in the
+ * enrichment stage via Place Details.
+ */
 const SEARCH_FIELD_MASK = [
   "places.id",
   "places.displayName",
   "places.primaryTypeDisplayName",
-  "places.nationalPhoneNumber",
-  "places.internationalPhoneNumber",
-  "places.websiteUri",
-  "places.googleMapsUri",
   "places.formattedAddress",
   "places.addressComponents",
   "places.location",
   "places.rating",
   "places.userRatingCount",
-  "places.priceLevel",
   "places.businessStatus",
   "nextPageToken"
 ].join(",");
+
+const DETAILS_FIELD_MASK = [
+  "id",
+  "displayName",
+  "primaryTypeDisplayName",
+  "formattedAddress",
+  "addressComponents",
+  "location",
+  "rating",
+  "userRatingCount",
+  "businessStatus",
+  "editorialSummary",
+  "regularOpeningHours",
+  "nationalPhoneNumber",
+  "internationalPhoneNumber",
+  "websiteUri",
+  "googleMapsUri"
+].join(",");
+
+/** Rough USD list prices per request — internal estimate only. */
+const COST_PER_SEARCH_REQUEST = 0.032;
+const COST_PER_DETAILS_REQUEST = 0.017;
 
 interface GooglePlace {
   id: string;
@@ -36,14 +65,10 @@ interface GooglePlace {
   websiteUri?: string;
   googleMapsUri?: string;
   formattedAddress?: string;
-  addressComponents?: {
-    longText?: string;
-    types?: string[];
-  }[];
+  addressComponents?: GoogleAddressComponent[];
   location?: { latitude?: number; longitude?: number };
   rating?: number;
   userRatingCount?: number;
-  priceLevel?: string;
   businessStatus?: string;
   editorialSummary?: { text?: string };
 }
@@ -61,50 +86,53 @@ function mapBusinessStatus(status: string | undefined): BusinessStatus | null {
   }
 }
 
-function mapPriceLevel(priceLevel: string | undefined): number | null {
-  const map: Record<string, number> = {
-    PRICE_LEVEL_FREE: 0,
-    PRICE_LEVEL_INEXPENSIVE: 1,
-    PRICE_LEVEL_MODERATE: 2,
-    PRICE_LEVEL_EXPENSIVE: 3,
-    PRICE_LEVEL_VERY_EXPENSIVE: 4
-  };
-  return priceLevel ? (map[priceLevel] ?? null) : null;
-}
-
-function componentOf(place: GooglePlace, type: string): string | null {
-  const component = place.addressComponents?.find((entry) =>
-    entry.types?.includes(type)
-  );
-  return component?.longText ?? null;
+export interface GooglePlacesProviderOptions {
+  apiKey: string;
+  timeoutMs?: number;
+  maxRetries?: number;
 }
 
 /**
- * Google Places API (New) provider. Requires GOOGLE_PLACES_API_KEY.
+ * Google Places API (New) provider. The API key never leaves the backend
+ * and is never included in persisted metadata or error messages.
  */
-export class GooglePlacesProvider implements PlacesProvider {
+export class GooglePlacesProvider implements MeteredPlacesProvider {
   readonly name = "google";
+  private readonly apiKey: string;
+  private readonly timeoutMs: number;
+  private readonly maxRetries: number;
+  private searchRequestCount = 0;
+  private detailsRequestCount = 0;
 
-  constructor(private readonly apiKey: string) {
-    if (!apiKey) {
+  constructor(options: GooglePlacesProviderOptions) {
+    if (!options.apiKey) {
       throw new Error("GooglePlacesProvider requires GOOGLE_PLACES_API_KEY");
     }
+    this.apiKey = options.apiKey;
+    this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.maxRetries = options.maxRetries ?? 2;
+  }
+
+  getMetrics(): PlacesProviderMetrics {
+    return {
+      searchRequestCount: this.searchRequestCount,
+      detailsRequestCount: this.detailsRequestCount,
+      estimatedCost:
+        this.searchRequestCount * COST_PER_SEARCH_REQUEST +
+        this.detailsRequestCount * COST_PER_DETAILS_REQUEST
+    };
   }
 
   async searchCompanies(input: SearchCompaniesInput): Promise<ExternalCompany[]> {
-    const locationText = [input.district, input.city, input.state, input.country]
-      .filter(Boolean)
-      .join(", ");
-    const keywordText = input.keywords.length > 0 ? ` ${input.keywords.join(" ")}` : "";
-    const textQuery = `${input.niche}${keywordText} em ${locationText}`;
-
+    const textQuery = buildSearchQuery(input);
     const companies: ExternalCompany[] = [];
     let pageToken: string | undefined;
 
+    // Text Search caps at 20 results/page and ~60 results per query.
     while (companies.length < input.maxResults) {
       const body: Record<string, unknown> = {
         textQuery,
-        maxResultCount: Math.min(20, input.maxResults - companies.length),
+        pageSize: Math.min(20, input.maxResults - companies.length),
         languageCode: "pt-BR"
       };
       if (input.latitude != null && input.longitude != null) {
@@ -119,27 +147,15 @@ export class GooglePlacesProvider implements PlacesProvider {
         body.pageToken = pageToken;
       }
 
-      const response = await fetch(SEARCH_URL, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Goog-Api-Key": this.apiKey,
-          "X-Goog-FieldMask": SEARCH_FIELD_MASK
-        },
-        body: JSON.stringify(body)
-      });
-
-      if (!response.ok) {
-        const text = await response.text();
-        throw new Error(
-          `Google Places search failed (${response.status}): ${text.slice(0, 300)}`
-        );
-      }
-
-      const json = (await response.json()) as {
+      this.searchRequestCount += 1;
+      const json = await this.request<{
         places?: GooglePlace[];
         nextPageToken?: string;
-      };
+      }>(SEARCH_URL, {
+        method: "POST",
+        headers: { "X-Goog-FieldMask": SEARCH_FIELD_MASK },
+        body: JSON.stringify(body)
+      });
 
       for (const place of json.places ?? []) {
         companies.push(this.mapPlace(place, input));
@@ -153,63 +169,29 @@ export class GooglePlacesProvider implements PlacesProvider {
   }
 
   async getCompanyDetails(externalId: string): Promise<ExternalCompanyDetails | null> {
-    const response = await fetch(`${DETAILS_URL}/${encodeURIComponent(externalId)}`, {
-      headers: {
-        "X-Goog-Api-Key": this.apiKey,
-        "X-Goog-FieldMask":
-          "id,displayName,editorialSummary,regularOpeningHours,nationalPhoneNumber,websiteUri"
+    this.detailsRequestCount += 1;
+
+    let place: (GooglePlace & { regularOpeningHours?: { weekdayDescriptions?: string[] } }) | null;
+    try {
+      place = await this.request(`${DETAILS_URL}/${encodeURIComponent(externalId)}`, {
+        method: "GET",
+        headers: { "X-Goog-FieldMask": DETAILS_FIELD_MASK }
+      });
+    } catch (error) {
+      if (error instanceof GooglePlacesRequestError && error.status === 404) {
+        return null;
       }
-    });
-
-    if (response.status === 404) return null;
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(
-        `Google Places details failed (${response.status}): ${text.slice(0, 300)}`
-      );
+      throw error;
     }
+    if (!place) return null;
 
-    const place = (await response.json()) as GooglePlace & {
-      regularOpeningHours?: { weekdayDescriptions?: string[] };
-    };
+    const address = parseGoogleAddressComponents(place.addressComponents);
 
     return {
       provider: this.name,
       externalId,
       name: place.displayName?.text ?? "",
       category: place.primaryTypeDisplayName?.text ?? null,
-      subCategory: null,
-      phone: place.nationalPhoneNumber ?? null,
-      whatsapp: null,
-      email: null,
-      websiteUrl: place.websiteUri ?? null,
-      instagramUrl: null,
-      facebookUrl: null,
-      linkedinUrl: null,
-      googleMapsUrl: null,
-      addressLine: null,
-      district: null,
-      city: null,
-      state: null,
-      country: null,
-      postalCode: null,
-      latitude: null,
-      longitude: null,
-      rating: null,
-      reviewsCount: null,
-      priceLevel: null,
-      businessStatus: null,
-      description: place.editorialSummary?.text ?? null,
-      openingHours: place.regularOpeningHours?.weekdayDescriptions ?? null
-    };
-  }
-
-  private mapPlace(place: GooglePlace, input: SearchCompaniesInput): ExternalCompany {
-    return {
-      provider: this.name,
-      externalId: place.id,
-      name: place.displayName?.text ?? "Sem nome",
-      category: place.primaryTypeDisplayName?.text ?? input.niche,
       subCategory: null,
       phone: place.nationalPhoneNumber ?? place.internationalPhoneNumber ?? null,
       whatsapp: null,
@@ -219,18 +201,113 @@ export class GooglePlacesProvider implements PlacesProvider {
       facebookUrl: null,
       linkedinUrl: null,
       googleMapsUrl: place.googleMapsUri ?? null,
-      addressLine: place.formattedAddress ?? null,
-      district: componentOf(place, "sublocality_level_1"),
-      city: componentOf(place, "administrative_area_level_2") ?? input.city,
-      state: componentOf(place, "administrative_area_level_1") ?? input.state,
-      country: componentOf(place, "country") ?? input.country,
-      postalCode: componentOf(place, "postal_code"),
+      addressLine: address.streetAddress ?? place.formattedAddress ?? null,
+      district: address.district,
+      city: address.city,
+      state: address.state,
+      country: address.country,
+      postalCode: address.postalCode,
       latitude: place.location?.latitude ?? null,
       longitude: place.location?.longitude ?? null,
       rating: place.rating ?? null,
       reviewsCount: place.userRatingCount ?? null,
-      priceLevel: mapPriceLevel(place.priceLevel),
+      priceLevel: null,
+      businessStatus: mapBusinessStatus(place.businessStatus),
+      description: place.editorialSummary?.text ?? null,
+      openingHours: place.regularOpeningHours?.weekdayDescriptions ?? null
+    };
+  }
+
+  private async request<T>(
+    url: string,
+    init: { method: string; headers: Record<string, string>; body?: string }
+  ): Promise<T> {
+    let lastError: Error = new Error("Google Places request failed");
+
+    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+
+      try {
+        const response = await fetch(url, {
+          method: init.method,
+          body: init.body,
+          signal: controller.signal,
+          headers: {
+            "Content-Type": "application/json",
+            "X-Goog-Api-Key": this.apiKey,
+            ...init.headers
+          }
+        });
+
+        if (response.ok) {
+          return (await response.json()) as T;
+        }
+
+        const text = await response.text();
+        // Never echo the key; response bodies from Google do not contain it.
+        const error = new GooglePlacesRequestError(response.status, text.slice(0, 300));
+
+        // 4xx (except 429) will not improve on retry.
+        if (response.status !== 429 && response.status < 500) {
+          throw error;
+        }
+        lastError = error;
+      } catch (error) {
+        if (error instanceof GooglePlacesRequestError && error.status !== 429 && error.status < 500) {
+          throw error;
+        }
+        lastError = error instanceof Error ? error : new Error(String(error));
+      } finally {
+        clearTimeout(timer);
+      }
+
+      if (attempt < this.maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+      }
+    }
+
+    throw lastError;
+  }
+
+  private mapPlace(place: GooglePlace, input: SearchCompaniesInput): ExternalCompany {
+    const address = parseGoogleAddressComponents(place.addressComponents);
+    return {
+      provider: this.name,
+      externalId: place.id,
+      name: place.displayName?.text ?? "Sem nome",
+      category: place.primaryTypeDisplayName?.text ?? input.niche,
+      subCategory: null,
+      phone: null,
+      whatsapp: null,
+      email: null,
+      websiteUrl: null,
+      instagramUrl: null,
+      facebookUrl: null,
+      linkedinUrl: null,
+      googleMapsUrl: null,
+      addressLine: address.streetAddress ?? place.formattedAddress ?? null,
+      district: address.district,
+      city: address.city ?? input.city,
+      state: address.state ?? input.state,
+      country: address.country ?? input.country,
+      postalCode: address.postalCode,
+      latitude: place.location?.latitude ?? null,
+      longitude: place.location?.longitude ?? null,
+      rating: place.rating ?? null,
+      reviewsCount: place.userRatingCount ?? null,
+      priceLevel: null,
       businessStatus: mapBusinessStatus(place.businessStatus)
     };
+  }
+}
+
+export class GooglePlacesRequestError extends Error {
+  constructor(
+    readonly status: number,
+    detail: string
+  ) {
+    super(`Google Places request failed (${status}): ${detail}`);
+    this.name = "GooglePlacesRequestError";
   }
 }

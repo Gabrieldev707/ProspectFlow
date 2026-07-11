@@ -1,3 +1,4 @@
+import { loadEnv } from "@prospectflow/config";
 import {
   CreditService,
   InsufficientCreditsDbError,
@@ -50,12 +51,18 @@ export class SearchService {
       throw error;
     }
 
+    const env = loadEnv();
+    const isRealData = env.PLACES_PROVIDER === "google";
+
     let search;
     try {
       search = await this.prisma.search.create({
         data: {
           organizationId,
           createdById: userId,
+          dataSource: isRealData ? "GOOGLE_PLACES" : "MOCK",
+          providerName: env.PLACES_PROVIDER,
+          isDemoData: !isRealData,
           name: input.name,
           country: input.country,
           state: input.state,
@@ -127,6 +134,7 @@ export class SearchService {
       data: {
         status: "QUEUED",
         errorMessage: null,
+        errorCode: null,
         startedAt: null,
         finishedAt: null,
         processedCompanies: 0
@@ -176,14 +184,68 @@ export class SearchService {
     return this.run(organizationId, searchId);
   }
 
-  async delete(organizationId: string, searchId: string): Promise<void> {
+  async delete(
+    organizationId: string,
+    searchId: string
+  ): Promise<{
+    deletedSearch: true;
+    deletedCompanies: number;
+    preservedSharedCompanies: number;
+  }> {
     const search = await this.findOwned(organizationId, searchId);
 
     if (search.status === "RUNNING" || search.status === "QUEUED") {
       throw new AppError(409, "CONFLICT", "Cancele a pesquisa antes de excluí-la");
     }
 
-    await this.prisma.search.delete({ where: { id: search.id } });
+    return this.prisma.$transaction(async (transaction) => {
+      const linkedCompanies = await transaction.searchCompany.findMany({
+        where: { searchId: search.id },
+        select: {
+          companyId: true,
+          company: {
+            select: { _count: { select: { searches: true } } }
+          }
+        }
+      });
+      const companyIds = [...new Set(linkedCompanies.map(({ companyId }) => companyId))];
+      const exclusiveCompanyIds = linkedCompanies
+        .filter(({ company }) => company._count.searches === 1)
+        .map(({ companyId }) => companyId);
+
+      await transaction.jobRecord.deleteMany({
+        where: {
+          organizationId,
+          OR: [
+            { payloadJson: { path: ["searchId"], equals: search.id } },
+            ...exclusiveCompanyIds.map((companyId) => ({
+              payloadJson: { path: ["companyId"], equals: companyId }
+            }))
+          ]
+        }
+      });
+
+      // SearchCompany is removed by the database cascade. After that, companies
+      // without another search are exclusive to this search and can be safely
+      // deleted together with their analyses, opportunities, contacts and proposals.
+      await transaction.search.delete({ where: { id: search.id } });
+
+      const deletedCompanies = companyIds.length
+        ? await transaction.company.deleteMany({
+            where: {
+              id: { in: companyIds },
+              organizationId,
+              searches: { none: {} }
+            }
+          })
+        : { count: 0 };
+
+      return {
+        deletedSearch: true,
+        deletedCompanies: deletedCompanies.count,
+        preservedSharedCompanies: companyIds.length - deletedCompanies.count
+      };
+    });
   }
 
   private async findOwned(organizationId: string, searchId: string) {

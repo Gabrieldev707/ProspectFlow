@@ -26,6 +26,7 @@ function business(overrides: Partial<ScoringBusinessInput> = {}): ScoringBusines
 function website(overrides: Partial<ScoringWebsiteInput> = {}): ScoringWebsiteInput {
   return {
     exists: true,
+    analysisAvailable: true,
     isDown: false,
     hasSsl: true,
     isResponsive: true,
@@ -186,5 +187,50 @@ describe("OpportunityScoringService", () => {
 
     expect(maxed.score).toBeLessThanOrEqual(100);
     expect(maxed.score).toBeGreaterThanOrEqual(0);
+  });
+
+  it("expõe composição rastreável com código, categoria e valor", () => {
+    const result = service.score({
+      business: business({ rating: 4.8, reviewsCount: 150, hasPhone: true }),
+      website: null
+    });
+
+    expect(result.breakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "DIGITAL_NO_WEBSITE",
+          category: "DIGITAL",
+          value: 30
+        }),
+        expect.objectContaining({
+          code: "REPUTATION_HIGH_RATING",
+          category: "REPUTATION",
+          value: 8
+        })
+      ])
+    );
+    expect(result.positivePoints).toBeGreaterThan(0);
+    expect(result.negativePoints).toBeLessThanOrEqual(0);
+  });
+
+  it("reduz a confiança quando faltam dados ou análise do site", () => {
+    const low = service.score({
+      business: business(),
+      website: website({ analysisAvailable: false })
+    });
+    const high = service.score({
+      business: business({
+        rating: 4.9,
+        reviewsCount: 200,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      website: website()
+    });
+
+    expect(low.confidence).toBe("LOW");
+    expect(low.missingInformation).toContain("análise do site");
+    expect(high.confidence).toBe("HIGH");
   });
 });

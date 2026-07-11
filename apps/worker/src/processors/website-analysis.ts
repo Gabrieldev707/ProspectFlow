@@ -58,34 +58,47 @@ export async function processWebsiteAnalysis(
   }
 
   if (!company.websiteUrl) {
-    await prisma.websiteAnalysis.create({
-      data: {
-        companyId: company.id,
-        url: null,
-        status: "NO_WEBSITE",
-        analyzedAt: new Date()
-      }
-    });
+    const analyzedAt = new Date();
+    await prisma.$transaction([
+      prisma.websiteAnalysis.create({
+        data: {
+          companyId: company.id,
+          url: null,
+          status: "NO_WEBSITE",
+          analyzedAt
+        }
+      }),
+      prisma.company.update({
+        where: { id: company.id },
+        data: { lastAnalyzedAt: analyzedAt }
+      })
+    ]);
     await enqueueScoring({ companyId, organizationId, searchId, runToken });
     return;
   }
 
+  const credits = new CreditService(prisma);
   let analyzed = false;
+  let charged = false;
   try {
-    await new CreditService(prisma).consume({
+    await credits.consume({
       organizationId,
       amount: CREDIT_COSTS.WEBSITE_ANALYSIS,
       description: `Análise de site: ${company.name}`,
       referenceType: "COMPANY",
-      referenceId: company.id
+      referenceId: company.id,
+      idempotencyKey: runToken ? `website_${company.id}_${runToken}` : undefined
     });
+    charged = true;
 
     const result: WebsiteAnalysisResult = await getAnalyzer().analyze(
       company.websiteUrl
     );
 
-    await prisma.websiteAnalysis.create({
-      data: {
+    const analyzedAt = new Date();
+    await prisma.$transaction([
+      prisma.websiteAnalysis.create({
+        data: {
         companyId: company.id,
         url: result.url,
         status: result.status,
@@ -116,9 +129,14 @@ export async function processWebsiteAnalysis(
         technologyScore: result.technologyScore,
         issuesJson: result.issues,
         technologiesJson: result.technologies,
-        analyzedAt: new Date()
-      }
-    });
+          analyzedAt
+        }
+      }),
+      prisma.company.update({
+        where: { id: company.id },
+        data: { lastAnalyzedAt: analyzedAt }
+      })
+    ]);
     analyzed = true;
   } catch (error) {
     if (error instanceof InsufficientCreditsDbError) {
@@ -128,6 +146,18 @@ export async function processWebsiteAnalysis(
       );
     } else {
       logger.error({ err: error, companyId }, "website analysis failed, continuing");
+      if (charged) {
+        await credits
+          .add({
+            organizationId,
+            amount: CREDIT_COSTS.WEBSITE_ANALYSIS,
+            description: `Estorno — análise de site falhou: ${company.name}`,
+            type: "REFUND",
+            referenceType: "COMPANY",
+            referenceId: company.id
+          })
+          .catch(() => undefined);
+      }
     }
   }
 

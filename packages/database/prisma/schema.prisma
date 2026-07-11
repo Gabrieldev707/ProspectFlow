@@ -31,6 +31,12 @@ enum SearchStatus {
   CANCELLED
 }
 
+enum SearchDataSource {
+  GOOGLE_PLACES
+  MOCK
+  IMPORTED
+}
+
 enum WebsiteAnalysisStatus {
   PENDING
   COMPLETED
@@ -44,6 +50,12 @@ enum OpportunityPriority {
   MEDIUM
   HIGH
   VERY_HIGH
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
 }
 
 enum RecommendedService {
@@ -103,6 +115,28 @@ enum JobStatus {
   FAILED
 }
 
+enum ProposalStatus {
+  DRAFT
+  READY
+  SENT
+  VIEWED
+  NEGOTIATING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ProposalItemType {
+  SERVICE
+  OPTIONAL
+  MAINTENANCE
+  HOSTING
+  DOMAIN
+  DISCOUNT
+  OTHER
+}
+
 // ---------------------------------------------------------------------------
 // Auth & organizations
 // ---------------------------------------------------------------------------
@@ -116,11 +150,13 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships   OrganizationMember[]
-  ownedOrgs     Organization[]       @relation("OrganizationOwner")
-  refreshTokens RefreshToken[]
-  searches      Search[]
-  activities    CRMActivity[]
+  memberships    OrganizationMember[]
+  ownedOrgs      Organization[]       @relation("OrganizationOwner")
+  refreshTokens  RefreshToken[]
+  searches       Search[]
+  activities     CRMActivity[]
+  proposals      Proposal[]
+  proposalEvents ProposalEvent[]
 
   @@map("users")
 }
@@ -157,6 +193,7 @@ model Organization {
   activities         CRMActivity[]
   creditTransactions CreditTransaction[]
   jobRecords         JobRecord[]
+  proposals          Proposal[]
 
   @@map("organizations")
 }
@@ -194,14 +231,25 @@ model Search {
   niche              String
   keywords           String[]     @default([])
   status             SearchStatus @default(DRAFT)
-  maxResults         Int          @default(100)
+  maxResults         Int          @default(60)
   totalCompanies     Int          @default(0)
   processedCompanies Int          @default(0)
-  errorMessage       String?
-  startedAt          DateTime?
-  finishedAt         DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+
+  // Data provenance (spec: real data is mandatory; demo data is flagged)
+  dataSource           SearchDataSource @default(GOOGLE_PLACES)
+  providerName         String           @default("google")
+  isDemoData           Boolean          @default(false)
+  collectedAt          DateTime?
+  providerRequestId    String?
+  providerMetadata     Json?
+  providerCostEstimate Decimal?         @db.Decimal(12, 6)
+  errorCode            String?
+
+  errorMessage String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
   organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   createdBy    User            @relation(fields: [createdById], references: [id])
@@ -244,6 +292,7 @@ model Company {
   openingDate      DateTime?
   isClaimed        Boolean?
   enrichedAt       DateTime?
+  lastAnalyzedAt   DateTime?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
@@ -253,9 +302,16 @@ model Company {
   opportunities   Opportunity[]
   aiAnalyses      AIAnalysis[]
   contacts        Contact[]
+  proposals       Proposal[]
 
   @@unique([organizationId, externalProvider, externalId])
   @@index([organizationId, city])
+  @@index([organizationId, district])
+  @@index([organizationId, category])
+  @@index([organizationId, businessStatus])
+  @@index([organizationId, rating])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, lastAnalyzedAt])
   @@index([organizationId, normalizedName])
   @@map("companies")
 }
@@ -322,30 +378,56 @@ model WebsiteAnalysis {
 }
 
 model Opportunity {
-  id                 String              @id @default(cuid())
-  organizationId     String
-  companyId          String
-  score              Int                 @default(0)
-  priority           OpportunityPriority @default(LOW)
-  recommendedService RecommendedService  @default(UNKNOWN)
-  estimatedTicketMin Int?
-  estimatedTicketMax Int?
-  summary            String?
-  reasonsJson        Json?
-  risksJson          Json?
-  status             OpportunityStatus   @default(NEW)
-  favorite           Boolean             @default(false)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  id                             String              @id @default(cuid())
+  organizationId                 String
+  companyId                      String
+  score                          Int                 @default(0)
+  priority                       OpportunityPriority @default(LOW)
+  recommendedService             RecommendedService  @default(UNKNOWN)
+  estimatedTicketMin             Int?
+  estimatedTicketMax             Int?
+  summary                        String?
+  reasonsJson                    Json?
+  risksJson                      Json?
+  scoreBreakdownJson             Json?
+  scorePositivePoints            Int                 @default(0)
+  scoreNegativePoints            Int                 @default(0)
+  scoreConfidence                ConfidenceLevel     @default(LOW)
+  scoreConfidenceReason          String?
+  scoreMissingDataJson           Json?
+  recommendationAlternativesJson Json?
+  recommendationConfidence       ConfidenceLevel     @default(LOW)
+  recommendationReasonsJson      Json?
+  recommendationMissingDataJson  Json?
+  status                         OpportunityStatus   @default(NEW)
+  favorite                       Boolean             @default(false)
+  lostReason                     String?
+  lastActivityAt                 DateTime?
+  lastContactAt                  DateTime?
+  contactedAt                    DateTime?
+  repliedAt                      DateTime?
+  meetingAt                      DateTime?
+  proposalAt                     DateTime?
+  wonAt                          DateTime?
+  lostAt                         DateTime?
+  createdAt                      DateTime            @default(now())
+  updatedAt                      DateTime            @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   aiAnalyses   AIAnalysis[]
   activities   CRMActivity[]
+  proposals    Proposal[]
 
   @@unique([organizationId, companyId])
   @@index([organizationId, score(sort: Desc)])
   @@index([organizationId, status])
+  @@index([organizationId, priority])
+  @@index([organizationId, scoreConfidence])
+  @@index([organizationId, recommendedService])
+  @@index([organizationId, favorite])
+  @@index([organizationId, lastActivityAt])
+  @@index([organizationId, lastContactAt])
   @@map("opportunities")
 }
 
@@ -418,6 +500,7 @@ model CRMActivity {
   user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, scheduledAt, completedAt])
   @@index([opportunityId])
   @@map("crm_activities")
 }
@@ -430,12 +513,145 @@ model CreditTransaction {
   description    String
   referenceType  String?
   referenceId    String?
+  /**
+   * When set, a second consume with the same key is a no-op (no double charge).
+   */
+  idempotencyKey String?               @unique
   createdAt      DateTime              @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@map("credit_transactions")
+}
+
+// ---------------------------------------------------------------------------
+// Proposals
+// ---------------------------------------------------------------------------
+
+model Proposal {
+  id             String  @id @default(cuid())
+  organizationId String
+  opportunityId  String?
+  companyId      String
+  createdById    String
+
+  number String
+  title  String
+  status ProposalStatus @default(DRAFT)
+
+  recommendedService RecommendedService
+  selectedService    RecommendedService
+
+  currency      String  @default("BRL")
+  subtotal      Decimal @default(0) @db.Decimal(12, 2)
+  discountValue Decimal @default(0) @db.Decimal(12, 2)
+  total         Decimal @default(0) @db.Decimal(12, 2)
+
+  upfrontPercentage Int?
+  installmentCount  Int?
+  installmentValue  Decimal? @db.Decimal(12, 2)
+  maintenanceValue  Decimal? @db.Decimal(12, 2)
+
+  deliveryDays Int?
+  validUntil   DateTime?
+
+  executiveSummary    String?
+  diagnosis           String?
+  recommendedSolution String?
+  assumptionsJson     Json?
+  exclusionsJson      Json?
+  nextStepsJson       Json?
+  terms               String?
+  internalNotes       String?
+
+  // Content engine provenance ("system" = internal rules/templates)
+  aiProvider    String?
+  aiModel       String?
+  aiGeneratedAt DateTime?
+
+  sentAt     DateTime?
+  viewedAt   DateTime?
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  items    ProposalItem[]
+  timeline ProposalTimelineItem[]
+  events   ProposalEvent[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([companyId])
+  @@index([opportunityId])
+  @@map("proposals")
+}
+
+model ProposalItem {
+  id          String           @id @default(cuid())
+  proposalId  String
+  type        ProposalItemType @default(SERVICE)
+  name        String
+  description String?
+  quantity    Decimal          @default(1) @db.Decimal(10, 2)
+  unitPrice   Decimal          @db.Decimal(12, 2)
+  total       Decimal          @db.Decimal(12, 2)
+  included    Boolean          @default(true)
+  position    Int
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, position])
+  @@map("proposal_items")
+}
+
+model ProposalTimelineItem {
+  id            String  @id @default(cuid())
+  proposalId    String
+  phase         String
+  description   String?
+  estimatedDays Int?
+  position      Int
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, position])
+  @@map("proposal_timeline_items")
+}
+
+model ProposalEvent {
+  id          String          @id @default(cuid())
+  proposalId  String
+  userId      String?
+  fromStatus  ProposalStatus?
+  toStatus    ProposalStatus?
+  type        String
+  description String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([proposalId, createdAt(sort: Desc)])
+  @@map("proposal_events")
+}
+
+model ProposalSequence {
+  id             String @id @default(cuid())
+  organizationId String
+  year           Int
+  currentValue   Int    @default(0)
+
+  @@unique([organizationId, year])
+  @@map("proposal_sequences")
 }
 
 model JobRecord {

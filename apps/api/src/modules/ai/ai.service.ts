@@ -21,6 +21,7 @@ import {
 } from "@prospectflow/shared";
 import { InsufficientCreditsError, NotFoundError } from "../../lib/errors.js";
 import { serializeAIAnalysis } from "../../lib/serializers.js";
+import { opportunityStatusTransitionService } from "../opportunity/opportunity-status-transition.service.js";
 
 function toStringArray(value: unknown): string[] {
   return Array.isArray(value)
@@ -53,6 +54,7 @@ export class AIAnalysisService {
 
   async generateDiagnosis(
     organizationId: string,
+    userId: string,
     opportunityId: string
   ): Promise<AIAnalysisDTO> {
     const { opportunity, company, websiteAnalysis } = await this.loadContext(
@@ -98,10 +100,12 @@ export class AIAnalysisService {
 
         // A diagnosis moves the opportunity forward in the funnel automatically.
         if (opportunity.status === "NEW") {
-          await this.prisma.opportunity.update({
-            where: { id: opportunity.id },
-            data: { status: "REVIEWED" }
-          });
+          await opportunityStatusTransitionService.transition(
+            organizationId,
+            opportunity.id,
+            userId,
+            { to: "REVIEWED", confirmed: false }
+          );
         }
 
         return serializeAIAnalysis(record);
@@ -163,10 +167,12 @@ export class AIAnalysisService {
         });
 
         if (opportunity.status === "NEW" || opportunity.status === "REVIEWED") {
-          await this.prisma.opportunity.update({
-            where: { id: opportunity.id },
-            data: { status: "CONTACT_READY" }
-          });
+          await opportunityStatusTransitionService.transition(
+            organizationId,
+            opportunity.id,
+            userId,
+            { to: "CONTACT_READY", confirmed: false }
+          );
         }
 
         return result.data;

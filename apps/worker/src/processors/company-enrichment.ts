@@ -42,14 +42,18 @@ export async function processCompanyEnrichment(
     return;
   }
 
+  const credits = new CreditService(prisma);
+  let charged = false;
   try {
-    await new CreditService(prisma).consume({
+    await credits.consume({
       organizationId,
       amount: CREDIT_COSTS.COMPANY_ENRICHMENT,
       description: `Enriquecimento: ${company.name}`,
       referenceType: "COMPANY",
-      referenceId: company.id
+      referenceId: company.id,
+      idempotencyKey: runToken ? `enrich_${company.id}_${runToken}` : undefined
     });
+    charged = true;
 
     const details = await getPlacesProvider().getCompanyDetails(company.externalId);
 
@@ -59,8 +63,27 @@ export async function processCompanyEnrichment(
         data: {
           description: details.description ?? company.description,
           category: details.category ?? company.category,
+          subCategory: details.subCategory ?? company.subCategory,
           phone: details.phone ?? company.phone,
+          whatsapp: details.whatsapp ?? company.whatsapp,
+          email: details.email ?? company.email,
           websiteUrl: details.websiteUrl ?? company.websiteUrl,
+          instagramUrl: details.instagramUrl ?? company.instagramUrl,
+          facebookUrl: details.facebookUrl ?? company.facebookUrl,
+          linkedinUrl: details.linkedinUrl ?? company.linkedinUrl,
+          googleMapsUrl: details.googleMapsUrl ?? company.googleMapsUrl,
+          addressLine: details.addressLine ?? company.addressLine,
+          district: details.district ?? company.district,
+          city: details.city ?? company.city,
+          state: details.state ?? company.state,
+          country: details.country ?? company.country,
+          postalCode: details.postalCode ?? company.postalCode,
+          latitude: details.latitude ?? company.latitude,
+          longitude: details.longitude ?? company.longitude,
+          rating: details.rating ?? company.rating,
+          reviewsCount: details.reviewsCount ?? company.reviewsCount,
+          priceLevel: details.priceLevel ?? company.priceLevel,
+          businessStatus: details.businessStatus ?? company.businessStatus,
           enrichedAt: new Date()
         }
       });
@@ -72,8 +95,21 @@ export async function processCompanyEnrichment(
         "enrichment: insufficient credits, skipping enrichment"
       );
     } else {
-      // Enrichment failures must not kill the pipeline; log and continue.
+      // Enrichment failures must not kill the pipeline; log and continue —
+      // but a charge without a delivered result must be refunded.
       logger.error({ err: error, companyId }, "enrichment failed, continuing pipeline");
+      if (charged) {
+        await credits
+          .add({
+            organizationId,
+            amount: CREDIT_COSTS.COMPANY_ENRICHMENT,
+            description: `Estorno — enriquecimento falhou: ${company.name}`,
+            type: "REFUND",
+            referenceType: "COMPANY",
+            referenceId: company.id
+          })
+          .catch(() => undefined);
+      }
     }
   }
 
