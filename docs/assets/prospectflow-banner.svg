@@ -1,0 +1,59 @@
+<svg width="1280" height="360" viewBox="0 0 1280 360" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc">
+  <title id="title">ProspectFlow</title>
+  <desc id="desc">Banner azul com o símbolo do ProspectFlow e a frase transforme sinais digitais em oportunidades comerciais.</desc>
+  <defs>
+    <linearGradient id="bg" x1="88" y1="24" x2="1180" y2="342" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#0E2A47"/>
+      <stop offset="0.52" stop-color="#164D84"/>
+      <stop offset="1" stop-color="#2A78D6"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="92" y1="92" x2="242" y2="254" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#80BDFF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <filter id="shadow" x="35" y="48" width="262" height="264" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#07182A" flood-opacity="0.28"/>
+    </filter>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" stroke="#FFFFFF" stroke-opacity="0.055"/>
+    </pattern>
+    <clipPath id="rounded">
+      <rect width="1280" height="360" rx="28"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#rounded)">
+    <rect width="1280" height="360" fill="url(#bg)"/>
+    <rect width="1280" height="360" fill="url(#grid)"/>
+    <circle cx="1135" cy="24" r="240" fill="#72B5FF" fill-opacity="0.11"/>
+    <circle cx="1210" cy="324" r="176" fill="#071F38" fill-opacity="0.14"/>
+    <path d="M951 298C1021 242 1063 260 1120 205C1164 164 1192 102 1288 75" stroke="#9BCBFF" stroke-opacity="0.18" stroke-width="2"/>
+    <circle cx="1005" cy="260" r="5" fill="#A9D3FF" fill-opacity="0.55"/>
+    <circle cx="1120" cy="205" r="5" fill="#A9D3FF" fill-opacity="0.55"/>
+    <circle cx="1202" cy="103" r="5" fill="#A9D3FF" fill-opacity="0.55"/>
+
+    <g filter="url(#shadow)">
+      <rect x="69" y="70" width="194" height="194" rx="48" fill="#FFFFFF" fill-opacity="0.1" stroke="#FFFFFF" stroke-opacity="0.25"/>
+      <path d="M116 222V125C116 117.82 121.82 112 129 112H177C207.376 112 232 136.624 232 167C232 197.376 207.376 222 177 222H151" stroke="url(#mark)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M151 174H181" stroke="url(#mark)" stroke-width="20" stroke-linecap="round"/>
+    </g>
+
+    <text x="322" y="159" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="68" font-weight="700" letter-spacing="-2">ProspectFlow</text>
+    <text x="326" y="208" fill="#DCEBFA" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="23" font-weight="400" letter-spacing="0.15">Transforme sinais digitais em oportunidades comerciais.</text>
+    <g transform="translate(326 240)">
+      <rect width="168" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.18"/>
+      <circle cx="20" cy="18" r="5" fill="#77E5A1"/>
+      <text x="34" y="23" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">B2B intelligence</text>
+    </g>
+    <g transform="translate(507 240)">
+      <rect width="151" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.18"/>
+      <circle cx="20" cy="18" r="5" fill="#8FC5FF"/>
+      <text x="34" y="23" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">Scoring + CRM</text>
+    </g>
+    <g transform="translate(671 240)">
+      <rect width="116" height="36" rx="18" fill="#FFFFFF" fill-opacity="0.11" stroke="#FFFFFF" stroke-opacity="0.18"/>
+      <circle cx="20" cy="18" r="5" fill="#C0AFFF"/>
+      <text x="34" y="23" fill="#FFFFFF" font-family="Inter, Segoe UI, Arial, sans-serif" font-size="14" font-weight="600">AI-ready</text>
+    </g>
+  </g>
+</svg>

@@ -1,143 +1,198 @@
-# ProspectFlow
+<div align="center">
+  <img src="docs/assets/prospectflow-banner.svg" alt="ProspectFlow — transforme sinais digitais em oportunidades comerciais" width="100%" />
+</div>
 
-Plataforma de prospecção comercial para freelancers, agências e desenvolvedores: descubra empresas por cidade/nicho, analise a presença digital, calcule a chance comercial (Opportunity Score), receba a recomendação de serviço, gere diagnóstico e mensagem com IA e acompanhe tudo em um CRM.
+<div align="center">
 
-> Encontre empresas que precisam de um site ou sistema, entenda o motivo e gere uma abordagem personalizada em poucos minutos.
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![React](https://img.shields.io/badge/React-18-149ECA?style=flat-square&logo=react&logoColor=white)](https://react.dev/)
+[![Fastify](https://img.shields.io/badge/Fastify-5-111111?style=flat-square&logo=fastify&logoColor=white)](https://fastify.dev/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?style=flat-square&logo=redis&logoColor=white)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?style=flat-square&logo=docker&logoColor=white)](https://www.docker.com/)
 
-## Stack
+**Descubra empresas, identifique gaps digitais e priorize as melhores oportunidades em um único fluxo.**
 
-| Camada | Tecnologias |
-|---|---|
-| Frontend | React 18, TypeScript, Vite, React Router, TanStack Query, React Hook Form, Zod, Axios, CSS tradicional, Recharts, Lucide |
-| Backend | Node.js, TypeScript, Fastify 5, Prisma 6, PostgreSQL 16, Redis 7, BullMQ, Zod, JWT, bcryptjs, Pino, Swagger |
-| Infra | pnpm workspaces, Docker Compose, worker separado |
+</div>
 
-## Estrutura do monorepo
+## Sobre o projeto
 
+O **ProspectFlow** é uma plataforma de inteligência comercial para freelancers, agências e equipes de vendas B2B. A aplicação encontra empresas por localização e nicho, avalia sua presença digital, calcula um **Opportunity Score** e recomenda o serviço com maior potencial de conversão.
+
+Do primeiro sinal até o fechamento, cada oportunidade pode ser acompanhada em um CRM visual, com diagnósticos e mensagens personalizados por IA.
+
+> O envio de mensagens é sempre manual. O ProspectFlow não dispara campanhas automaticamente, não contorna CAPTCHAs e não coleta dados privados.
+
+## Principais recursos
+
+- Pesquisa de empresas por cidade, bairro, raio e segmento;
+- enriquecimento de dados e análise técnica de websites em background;
+- score de oportunidade de `0–100`, com motivos e prioridade;
+- recomendação automática de landing page, site institucional, e-commerce, sistema web, redesign ou SEO;
+- diagnóstico, mensagem comercial e follow-up assistidos por IA;
+- funil CRM em Kanban e timeline de atividades;
+- dashboard com métricas, distribuição de scores e andamento do pipeline;
+- arquitetura multi-tenant, créditos transacionais e providers substituíveis;
+- proteção SSRF no analisador de sites e autenticação com rotação de refresh token.
+
+## Como funciona
+
+```mermaid
+flowchart LR
+    A[Pesquisa por nicho e região] --> B[Descoberta de empresas]
+    B --> C[Enriquecimento]
+    C --> D[Análise do website]
+    D --> E[Opportunity Score]
+    E --> F[Recomendação e IA]
+    F --> G[CRM e conversão]
+
+    classDef primary fill:#e8f1fc,stroke:#2a78d6,color:#16181d,stroke-width:1.5px;
+    classDef success fill:#e7f6e7,stroke:#0ca30c,color:#16181d,stroke-width:1.5px;
+    class A,B,C,D,E,F primary;
+    class G success;
 ```
+
+O processamento assíncrono usa BullMQ e segue o pipeline:
+
+```text
+company-discovery → company-enrichment → website-analysis
+                  → opportunity-scoring → search-finalization
+```
+
+## Arquitetura
+
+| Camada | Tecnologias | Responsabilidade |
+| --- | --- | --- |
+| Web | React 18, Vite, TanStack Query, React Hook Form, Recharts | SPA, dashboard, pesquisa, oportunidades e CRM |
+| API | Fastify 5, Zod, JWT, Swagger | autenticação, regras de negócio e endpoints REST |
+| Worker | BullMQ, Redis, Pino | descoberta, enriquecimento, análise e scoring |
+| Dados | PostgreSQL 16, Prisma 6 | persistência multi-tenant, créditos e histórico |
+| IA | OpenAI ou provider mock | diagnósticos e mensagens comerciais |
+| Infra | pnpm workspaces, Docker Compose, Nginx | monorepo, build e execução local |
+
+```text
 prospectflow/
 ├── apps/
-│   ├── web/        # SPA React (Vite)
-│   ├── api/        # API Fastify (/api/v1)
-│   └── worker/     # Consumidores BullMQ (pipeline de coleta/análise)
+│   ├── web/                 # SPA React
+│   ├── api/                 # API REST /api/v1
+│   └── worker/              # consumidores BullMQ
 ├── packages/
-│   ├── shared/     # Enums, DTOs, schemas Zod, OpportunityScoringService, ServiceRecommendationEngine
-│   ├── database/   # Prisma schema, client, seed, CreditService, JobRecords
-│   ├── config/     # Carregamento/validação de env (Zod)
-│   └── ai/         # AIProvider abstrato + MockAIProvider + OpenAIProvider
-├── docker/         # Dockerfiles (api, worker, web/nginx)
-├── docker-compose.yml
-└── .env.example
+│   ├── ai/                  # abstrações e providers de IA
+│   ├── config/              # configuração validada com Zod
+│   ├── database/            # Prisma, migrations e serviços de dados
+│   └── shared/              # contratos, schemas e motores de scoring
+├── docker/                  # imagens e configuração do Nginx
+├── docs/assets/             # identidade visual do repositório
+└── docker-compose.yml
 ```
 
-## Como executar
+## Início rápido
 
 ### Pré-requisitos
 
-- Node.js >= 20 (recomendado 22+)
-- pnpm 11 (`corepack enable pnpm`)
-- Docker Desktop
+- Node.js `>= 20`;
+- pnpm `11`;
+- Docker Desktop ou Docker Engine com Compose.
 
-### Opção A — Tudo com Docker
+### Stack completa com Docker
 
 ```bash
 cp .env.example .env
 docker compose up -d --build
 ```
 
-- Web: http://localhost:5173
-- API: http://localhost:3333 (docs em http://localhost:3333/docs)
+| Serviço | Endereço |
+| --- | --- |
+| Aplicação web | http://localhost:5173 |
+| API | http://localhost:3333 |
+| Swagger UI | http://localhost:3333/docs |
 
-As migrations e o seed rodam automaticamente na subida da API.
+As migrations e o seed são executados automaticamente durante a inicialização da API.
 
-### Opção B — Desenvolvimento local (infra no Docker, apps com hot reload)
+### Desenvolvimento local
 
 ```bash
 cp .env.example .env
 pnpm install
-pnpm docker:infra          # sobe apenas Postgres + Redis
-pnpm db:migrate            # cria/aplica migrations (roda o seed)
-pnpm dev                   # api + worker + web em paralelo
+pnpm docker:infra
+pnpm db:migrate
+pnpm dev
 ```
 
-Ou individualmente: `pnpm dev:api`, `pnpm dev:worker`, `pnpm dev:web`.
+Para executar os serviços separadamente:
 
-### Login de demonstração (seed)
-
-```
-email:    demo@prospectflow.dev
-senha:    demo12345
-créditos: 10.000
+```bash
+pnpm dev:web
+pnpm dev:api
+pnpm dev:worker
 ```
 
-O seed também cria uma pesquisa de exemplo em rascunho ("Clínicas odontológicas em Moema"). Basta abrir **Pesquisas → Executar** para ver o pipeline completo rodando com o provider mockado.
+### Acesso de demonstração
 
-## Fluxo principal
+```text
+E-mail:   demo@prospectflow.dev
+Senha:    demo12345
+Créditos: 10.000
+```
 
-1. **Nova pesquisa** — cidade, bairro/região, raio, nicho, palavras-chave, quantidade máxima (1 crédito).
-2. **Pipeline em background** (BullMQ): `company-discovery` → `company-enrichment` (1 crédito/empresa) → `website-analysis` (1 crédito/site) → `opportunity-scoring` → `search-finalization`.
-3. **Oportunidades** — lista priorizada por score (0–100) com filtros por status, prioridade, serviço, site, favoritos.
-4. **Detalhe da empresa** — contatos, saúde do site, motivos do score, serviço recomendado, diagnóstico com IA (3 créditos), mensagem comercial (1 crédito), follow-up (1 crédito), notas e timeline.
-5. **CRM** — kanban com o funil: Novas → Analisadas → Prontas para contato → Contatadas → Responderam → Reunião → Proposta → Ganhas/Perdidas.
+O seed também cria a pesquisa de exemplo **“Clínicas odontológicas em Moema”**, pronta para demonstrar o pipeline com providers mockados.
 
-O envio de mensagens é sempre **manual** (copiar e colar) — o MVP não dispara mensagens automaticamente.
+## Configuração
 
-## Providers externos (abstratos e trocáveis)
+Copie `.env.example` para `.env`. A aplicação funciona sem chaves externas usando os providers mock padrão.
 
-| Provider | Env | Implementações |
-|---|---|---|
-| Lugares | `PLACES_PROVIDER=mock\|google` | `MockPlacesProvider` (padrão, dados realistas), `GooglePlacesProvider` (requer `GOOGLE_PLACES_API_KEY`) |
-| IA | `AI_PROVIDER=mock\|openai` | `MockAIProvider` (padrão, determinístico), `OpenAIProvider` (requer `OPENAI_API_KEY`) |
+| Variável | Padrão | Descrição |
+| --- | --- | --- |
+| `PLACES_PROVIDER` | `mock` | `mock` ou `google` |
+| `GOOGLE_PLACES_API_KEY` | — | chave usada pelo provider Google Places |
+| `AI_PROVIDER` | `mock` | `mock` ou `openai` |
+| `OPENAI_API_KEY` | — | chave usada pelo provider OpenAI |
+| `OPENAI_MODEL` | `gpt-4o-mini` | modelo configurado para geração |
+| `DATABASE_URL` | PostgreSQL local | conexão principal do Prisma |
+| `REDIS_URL` | Redis local | filas e processamento assíncrono |
 
-O sistema funciona integralmente sem nenhuma chave externa.
+Em produção, substitua obrigatoriamente `JWT_SECRET` e `JWT_REFRESH_SECRET` por valores fortes e exclusivos.
 
-## Segurança
-
-- JWT curto (15 min) + refresh token opaco com rotação e revogação;
-- bcrypt para senhas; rate limit; Helmet; CORS configurável;
-- isolamento multi-tenant por `organizationId` em todas as queries;
-- validação Zod em todas as rotas; erros sem stack trace em produção;
-- **Proteção SSRF** no analisador de sites: bloqueio de localhost, IPs privados (10/8, 172.16/12, 192.168/16), link-local/metadata (169.254.169.254), IPv6 privado, CGNAT, validação de DNS a cada redirect, limite de redirects, timeout e tamanho máximo de resposta.
-
-## Scripts
+## Scripts disponíveis
 
 | Comando | Descrição |
-|---|---|
-| `pnpm dev` | api + worker + web em modo watch |
-| `pnpm typecheck` | TypeScript estrito em todos os pacotes |
-| `pnpm lint` | ESLint (flat config, sem `any`) |
-| `pnpm test` | Vitest (unitários + integração de auth) |
-| `pnpm db:migrate` / `db:deploy` / `db:seed` / `db:generate` | Prisma |
-| `pnpm docker:infra` | Sobe só Postgres + Redis |
-| `pnpm docker:up` / `docker:down` | Stack completa |
+| --- | --- |
+| `pnpm dev` | inicia web, API e worker em modo de desenvolvimento |
+| `pnpm build` | gera os builds de todos os workspaces |
+| `pnpm typecheck` | valida TypeScript em todo o monorepo |
+| `pnpm lint` | executa o ESLint |
+| `pnpm test` | executa testes unitários e de integração |
+| `pnpm db:generate` | gera o Prisma Client |
+| `pnpm db:migrate` | cria/aplica migrations de desenvolvimento |
+| `pnpm db:seed` | popula os dados de demonstração |
+| `pnpm docker:infra` | inicia somente PostgreSQL e Redis |
+| `pnpm docker:up` | constrói e inicia a stack completa |
+| `pnpm docker:down` | encerra os serviços da stack |
 
-## Testes
+## Segurança e privacidade
 
-- `packages/shared` — OpportunityScoringService (regras da spec, incl. o exemplo central de ~90 pontos e faixas de prioridade) e ServiceRecommendationEngine (verticais com acentos, landing vs institucional, redesign, SEO);
-- `apps/worker` — sanitização de URL e proteção SSRF (IPv4/IPv6, ranges privados, metadata, protocolos);
-- `apps/api` — JWT (duração, assinatura, adulteração) e integração completa de auth (registro, login, refresh com rotação, logout, validação Zod) contra o Postgres do Docker.
+- JWT de curta duração e refresh token opaco com rotação e revogação;
+- senhas protegidas com bcrypt, rate limiting, Helmet e CORS configurável;
+- isolamento por `organizationId` nas consultas multi-tenant;
+- validação de entrada com Zod e respostas sem stack trace em produção;
+- bloqueio de localhost, redes privadas, metadata endpoints, CGNAT e IPv6 privado;
+- revalidação de DNS em redirects, timeout e limite de tamanho de resposta;
+- fluxo de contato manual, pensado para uso responsável e em conformidade com a LGPD.
 
 ## API
 
-Documentação interativa (Swagger UI): `http://localhost:3333/docs`.
+A API REST usa o prefixo `/api/v1` e expõe os módulos `auth`, `searches`, `companies`, `opportunities`, `crm`, `dashboard` e `credits`.
 
-Base: `/api/v1` — módulos: `auth`, `searches`, `companies`, `opportunities`, `crm`, `dashboard`, `credits`.
+Com a aplicação ativa, consulte contratos, schemas e respostas diretamente no [Swagger UI](http://localhost:3333/docs).
 
-## Créditos (desenvolvimento)
+## Status
 
-| Operação | Custo |
-|---|---|
-| Criar pesquisa | 1 |
-| Enriquecimento por empresa | 1 |
-| Análise de site | 1 |
-| Diagnóstico com IA | 3 |
-| Mensagem com IA | 1 |
-| Follow-up com IA | 1 |
-
-Sem cobrança real no MVP; o `CreditService` está preparado para integração futura (Stripe/Mercado Pago).
+O ProspectFlow está em desenvolvimento ativo como MVP. O sistema já contém o fluxo principal, providers mock para execução local e estrutura preparada para integrações reais de dados, IA e pagamentos.
 
 ## Uso responsável
 
-> Use os dados de forma responsável, respeitando a LGPD, os termos das plataformas e as regras de comunicação comercial aplicáveis.
+Use os dados de forma responsável, respeitando a LGPD, os termos das fontes consultadas e as regras de comunicação comercial aplicáveis.
 
-A plataforma não envia mensagens automaticamente, não burla CAPTCHAs nem coleta dados privados.
+<div align="center">
+  <sub>Construído para transformar pesquisa comercial em decisões claras.</sub>
+</div>

@@ -10,5 +10,6 @@ Thumbs.db
 *.log
 .turbo/
 .vite/
+.claude/settings.local.json
 apps/web/dist/
 packages/database/prisma/*.db
