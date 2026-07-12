@@ -1,9 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
+  Building2,
   Check,
+  DollarSign,
   Download,
+  Eye,
   FileText,
+  ListChecks,
   Plus,
   Sparkles,
   Trash2
@@ -31,7 +36,13 @@ import {
   formatDateTime
 } from "../lib/labels.js";
 
-const STEPS = ["Empresa e serviço", "Escopo", "Valores", "Conteúdo", "Revisão"] as const;
+const STEPS = [
+  { label: "Empresa e serviço", icon: Building2 },
+  { label: "Escopo", icon: ListChecks },
+  { label: "Valores", icon: DollarSign },
+  { label: "Conteúdo", icon: FileText },
+  { label: "Revisão", icon: Eye }
+] as const;
 
 type TransitionAction =
   | "mark-ready"
@@ -401,17 +412,42 @@ export function ProposalEditorPage() {
 
       {actionError ? <div className="alert-error">{actionError}</div> : null}
 
-      <div className="inline-actions" style={{ marginBottom: 16, flexWrap: "wrap" }}>
-        {STEPS.map((label, index) => (
-          <button
-            key={label}
-            type="button"
-            className={step === index ? "btn btn-primary btn-sm" : "btn btn-sm"}
-            onClick={() => setStep(index)}
-          >
-            {index + 1}. {label}
-          </button>
-        ))}
+      <div
+        className="inline-actions"
+        style={{
+          marginBottom: 20,
+          flexWrap: "wrap",
+          gap: 8,
+          background: "#f8fafc",
+          padding: "10px 14px",
+          borderRadius: 8,
+          border: "1px solid #e2e8f0"
+        }}
+      >
+        {STEPS.map((stepItem, index) => {
+          const Icon = stepItem.icon;
+          const isActive = step === index;
+          return (
+            <button
+              key={stepItem.label}
+              type="button"
+              className={isActive ? "btn btn-primary btn-sm" : "btn btn-ghost btn-sm"}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "6px 12px",
+                fontWeight: isActive ? 600 : 500
+              }}
+              onClick={() => setStep(index)}
+            >
+              <Icon size={15} />
+              <span>
+                {index + 1}. {stepItem.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* ------------------------------------------------------------------ */}
@@ -485,10 +521,10 @@ export function ProposalEditorPage() {
                 />
               </div>
             </div>
-            <div>
+            <div className="inline-actions" style={{ justifyContent: "space-between", marginTop: 12 }}>
               <button
                 type="button"
-                className="btn btn-primary"
+                className="btn"
                 disabled={patchMutation.isPending}
                 onClick={() =>
                   patchMutation.mutate({
@@ -499,7 +535,27 @@ export function ProposalEditorPage() {
                   })
                 }
               >
-                Salvar
+                Salvar alterações
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={patchMutation.isPending}
+                onClick={() =>
+                  patchMutation.mutate(
+                    {
+                      title,
+                      selectedService: service,
+                      validUntil: validUntil ? new Date(validUntil).toISOString() : null,
+                      deliveryDays: deliveryDays ? Number(deliveryDays) : null
+                    },
+                    {
+                      onSuccess: () => setStep(1)
+                    }
+                  )
+                }
+              >
+                Salvar e Próximo Passo <ArrowRight size={15} style={{ verticalAlign: "-2px" }} />
               </button>
             </div>
           </div>
@@ -707,6 +763,24 @@ export function ProposalEditorPage() {
               </div>
             </div>
           ) : null}
+          <div className="card" style={{ marginTop: 16 }}>
+            <div className="card-body inline-actions" style={{ justifyContent: "space-between" }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setStep(0)}
+              >
+                <ArrowLeft size={15} style={{ verticalAlign: "-2px" }} /> Passo Anterior
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => setStep(2)}
+              >
+                Próximo Passo <ArrowRight size={15} style={{ verticalAlign: "-2px" }} />
+              </button>
+            </div>
+          </div>
         </>
       ) : null}
 
@@ -766,22 +840,51 @@ export function ProposalEditorPage() {
                 />
               </div>
             </div>
-            <div>
+            <div className="inline-actions" style={{ justifyContent: "space-between", marginTop: 12 }}>
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={patchMutation.isPending || !editable}
-                onClick={() =>
-                  patchMutation.mutate({
-                    discountValue: Number(discount) || 0,
-                    upfrontPercentage: upfront ? Number(upfront) : null,
-                    installmentCount: installments ? Number(installments) : null,
-                    maintenanceValue: maintenance ? Number(maintenance) : null
-                  })
-                }
+                className="btn"
+                onClick={() => setStep(1)}
               >
-                Salvar valores
+                <ArrowLeft size={15} style={{ verticalAlign: "-2px" }} /> Passo Anterior
               </button>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={patchMutation.isPending || !editable}
+                  onClick={() =>
+                    patchMutation.mutate({
+                      discountValue: Number(discount) || 0,
+                      upfrontPercentage: upfront ? Number(upfront) : null,
+                      installmentCount: installments ? Number(installments) : null,
+                      maintenanceValue: maintenance ? Number(maintenance) : null
+                    })
+                  }
+                >
+                  Salvar valores
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={patchMutation.isPending || !editable}
+                  onClick={() =>
+                    patchMutation.mutate(
+                      {
+                        discountValue: Number(discount) || 0,
+                        upfrontPercentage: upfront ? Number(upfront) : null,
+                        installmentCount: installments ? Number(installments) : null,
+                        maintenanceValue: maintenance ? Number(maintenance) : null
+                      },
+                      {
+                        onSuccess: () => setStep(3)
+                      }
+                    )
+                  }
+                >
+                  Salvar e Próximo Passo <ArrowRight size={15} style={{ verticalAlign: "-2px" }} />
+                </button>
+              </div>
             </div>
 
             <div className="payment" style={{ background: "#f4f6fa", borderRadius: 8, padding: 16 }}>
@@ -877,25 +980,57 @@ export function ProposalEditorPage() {
                 />
               </div>
             ))}
-            <div>
+            <div className="inline-actions" style={{ justifyContent: "space-between", marginTop: 12 }}>
               <button
                 type="button"
-                className="btn btn-primary"
-                disabled={patchMutation.isPending || !editable}
-                onClick={() =>
-                  patchMutation.mutate({
-                    executiveSummary: summaryText || null,
-                    diagnosis: diagnosisText || null,
-                    recommendedSolution: solutionText || null,
-                    assumptions: linesToArray(assumptionsText),
-                    exclusions: linesToArray(exclusionsText),
-                    nextSteps: linesToArray(nextStepsText),
-                    terms: termsText || null
-                  })
-                }
+                className="btn"
+                onClick={() => setStep(2)}
               >
-                Salvar conteúdo
+                <ArrowLeft size={15} style={{ verticalAlign: "-2px" }} /> Passo Anterior
               </button>
+              <div className="inline-actions">
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={patchMutation.isPending || !editable}
+                  onClick={() =>
+                    patchMutation.mutate({
+                      executiveSummary: summaryText || null,
+                      diagnosis: diagnosisText || null,
+                      recommendedSolution: solutionText || null,
+                      assumptions: linesToArray(assumptionsText),
+                      exclusions: linesToArray(exclusionsText),
+                      nextSteps: linesToArray(nextStepsText),
+                      terms: termsText || null
+                    })
+                  }
+                >
+                  Salvar conteúdo
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={patchMutation.isPending || !editable}
+                  onClick={() =>
+                    patchMutation.mutate(
+                      {
+                        executiveSummary: summaryText || null,
+                        diagnosis: diagnosisText || null,
+                        recommendedSolution: solutionText || null,
+                        assumptions: linesToArray(assumptionsText),
+                        exclusions: linesToArray(exclusionsText),
+                        nextSteps: linesToArray(nextStepsText),
+                        terms: termsText || null
+                      },
+                      {
+                        onSuccess: () => setStep(4)
+                      }
+                    )
+                  }
+                >
+                  Salvar e Próximo Passo <ArrowRight size={15} style={{ verticalAlign: "-2px" }} />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -966,6 +1101,17 @@ export function ProposalEditorPage() {
                   ))}
                 </ul>
               )}
+            </div>
+          </div>
+          <div className="card" style={{ marginTop: 16 }}>
+            <div className="card-body inline-actions" style={{ justifyContent: "flex-start" }}>
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setStep(3)}
+              >
+                <ArrowLeft size={15} style={{ verticalAlign: "-2px" }} /> Passo Anterior
+              </button>
             </div>
           </div>
         </>
