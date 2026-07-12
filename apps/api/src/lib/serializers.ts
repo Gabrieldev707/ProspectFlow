@@ -112,6 +112,7 @@ export function serializeCompany(company: Company): CompanyDTO {
     phone: company.phone,
     whatsapp: company.whatsapp,
     email: company.email,
+    cnpj: company.cnpj,
     websiteUrl: company.websiteUrl,
     instagramUrl: company.instagramUrl,
     facebookUrl: company.facebookUrl,
@@ -129,6 +130,8 @@ export function serializeCompany(company: Company): CompanyDTO {
     reviewsCount: company.reviewsCount,
     priceLevel: company.priceLevel,
     businessStatus: company.businessStatus,
+    websiteStatus: company.websiteStatus,
+    enrichmentStatus: company.enrichmentStatus,
     enrichedAt: company.enrichedAt ? company.enrichedAt.toISOString() : null,
     lastAnalyzedAt: company.lastAnalyzedAt
       ? company.lastAnalyzedAt.toISOString()

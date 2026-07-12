@@ -1,6 +1,7 @@
 import { type Job } from "bullmq";
 import {
   CreditService,
+  EvidenceEngineService,
   InsufficientCreditsDbError,
   getPrisma
 } from "@prospectflow/database";
@@ -29,8 +30,7 @@ function getAnalyzer(): HttpWebsiteAnalyzer {
 
 /**
  * Stage 3: analyze the company website (1 credit when a site exists).
- * Companies without a website get a NO_WEBSITE record — that absence is
- * itself the strongest opportunity signal.
+ * A provider omitting a website is UNKNOWN, never proof that none exists.
  */
 export async function processWebsiteAnalysis(
   job: Job<WebsiteAnalysisJobData>
@@ -64,13 +64,17 @@ export async function processWebsiteAnalysis(
         data: {
           companyId: company.id,
           url: null,
-          status: "NO_WEBSITE",
+          status: "PENDING",
           analyzedAt
         }
       }),
       prisma.company.update({
         where: { id: company.id },
-        data: { lastAnalyzedAt: analyzedAt }
+        data: {
+          lastAnalyzedAt: analyzedAt,
+          websiteStatus: "UNKNOWN",
+          enrichmentStatus: "PARTIAL"
+        }
       })
     ]);
     await enqueueScoring({ companyId, organizationId, searchId, runToken });
@@ -95,13 +99,24 @@ export async function processWebsiteAnalysis(
       company.websiteUrl
     );
 
+    const evidenceEngine = new EvidenceEngineService(prisma);
+    for (const candidate of result.evidenceCandidates) {
+      await evidenceEngine.registerEvidence({
+        organizationId,
+        companyId,
+        searchId,
+        runId: runToken,
+        candidate
+      });
+    }
+
     const analyzedAt = new Date();
     await prisma.$transaction([
       prisma.websiteAnalysis.create({
         data: {
         companyId: company.id,
         url: result.url,
-        status: result.status === "JS_RENDER_REQUIRED" ? "FAILED" : result.status,
+        status: result.status,
         httpStatus: result.httpStatus,
         hasSsl: result.hasSsl,
         responseTimeMs: result.responseTimeMs,
@@ -134,7 +149,16 @@ export async function processWebsiteAnalysis(
       }),
       prisma.company.update({
         where: { id: company.id },
-        data: { lastAnalyzedAt: analyzedAt }
+        data: {
+          lastAnalyzedAt: analyzedAt,
+          websiteStatus:
+            result.status === "COMPLETED"
+              ? "FOUND"
+              : result.status === "JS_RENDER_REQUIRED"
+                ? "JS_RENDER_REQUIRED"
+                : "INACCESSIBLE",
+          enrichmentStatus: "COMPLETE"
+        }
       })
     ]);
     analyzed = true;
@@ -170,6 +194,10 @@ export async function processWebsiteAnalysis(
         status: "PENDING",
         analyzedAt: null
       }
+    });
+    await prisma.company.updateMany({
+      where: { id: companyId, organizationId },
+      data: { enrichmentStatus: "PARTIAL" }
     });
   }
 

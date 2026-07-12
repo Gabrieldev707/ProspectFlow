@@ -1,6 +1,7 @@
 import { type Job } from "bullmq";
 import {
   CreditService,
+  EvidenceEngineService,
   InsufficientCreditsDbError,
   getPrisma
 } from "@prospectflow/database";
@@ -11,6 +12,7 @@ import {
 import { logger } from "../lib/logger.js";
 import { getPlacesProvider } from "../providers/places/factory.js";
 import { enqueueWebsiteAnalysis } from "../queues.js";
+import { registerProviderEvidence } from "../services/provider-evidence.js";
 
 /**
  * Stage 2: enrich company details via the places provider (1 credit).
@@ -53,6 +55,10 @@ export async function processCompanyEnrichment(
       { err: error, companyId },
       "enrichment: places provider unavailable, continuing pipeline"
     );
+    await prisma.company.updateMany({
+      where: { id: companyId, organizationId },
+      data: { enrichmentStatus: "PARTIAL" }
+    });
     await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
     return;
   }
@@ -68,6 +74,10 @@ export async function processCompanyEnrichment(
       { companyId, provider: placesProvider.name },
       "enrichment: company has no external mapping for active provider"
     );
+    await prisma.company.update({
+      where: { id: companyId },
+      data: { enrichmentStatus: "PARTIAL" }
+    });
     await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
     return;
   }
@@ -94,15 +104,9 @@ export async function processCompanyEnrichment(
           description: details.description ?? company.description,
           category: details.category ?? company.category,
           subCategory: details.subCategory ?? company.subCategory,
-          phone: details.phone ?? company.phone,
-          whatsapp: details.whatsapp ?? company.whatsapp,
-          email: details.email ?? company.email,
-          websiteUrl: details.websiteUrl ?? company.websiteUrl,
-          instagramUrl: details.instagramUrl ?? company.instagramUrl,
           facebookUrl: details.facebookUrl ?? company.facebookUrl,
           linkedinUrl: details.linkedinUrl ?? company.linkedinUrl,
           googleMapsUrl: details.googleMapsUrl ?? company.googleMapsUrl,
-          addressLine: details.addressLine ?? company.addressLine,
           district: details.district ?? company.district,
           city: details.city ?? company.city,
           state: details.state ?? company.state,
@@ -114,9 +118,15 @@ export async function processCompanyEnrichment(
           reviewsCount: details.reviewsCount ?? company.reviewsCount,
           priceLevel: details.priceLevel ?? company.priceLevel,
           businessStatus: details.businessStatus ?? company.businessStatus,
-          enrichedAt: new Date()
+          enrichedAt: new Date(),
+          enrichmentStatus: "PARTIAL"
         }
       });
+      await registerProviderEvidence(
+        new EvidenceEngineService(prisma),
+        { organizationId, companyId, searchId, runId: runToken },
+        details
+      );
     }
   } catch (error) {
     if (error instanceof InsufficientCreditsDbError) {
@@ -142,6 +152,11 @@ export async function processCompanyEnrichment(
       }
     }
   }
+
+  await prisma.company.updateMany({
+    where: { id: companyId, organizationId },
+    data: { enrichmentStatus: "PARTIAL" }
+  });
 
   await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
 }

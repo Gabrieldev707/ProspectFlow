@@ -1,5 +1,5 @@
 import { type Job } from "bullmq";
-import { getPrisma } from "@prospectflow/database";
+import { EvidenceEngineService, getPrisma } from "@prospectflow/database";
 import {
   PLACES_NOT_CONFIGURED_MESSAGE,
   SEARCH_ERROR_CODES,
@@ -14,6 +14,7 @@ import {
 import { SearchPlanner } from "../providers/places/search-planner.js";
 import { GeoapifyRateLimitError } from "../providers/places/geoapify-places-provider.js";
 import { enqueueEnrichmentBulk, enqueueFinalization } from "../queues.js";
+import { registerProviderEvidence } from "../services/provider-evidence.js";
 
 export function normalizeCompanyName(name: string): string {
   return name
@@ -108,6 +109,7 @@ export async function processCompanyDiscovery(
 
     let position = 0;
     const companyIds: string[] = [];
+    const evidenceEngine = new EvidenceEngineService(prisma);
 
     for (const external of unique) {
       position += 1;
@@ -134,15 +136,9 @@ export async function processCompanyDiscovery(
               normalizedName: normalizeCompanyName(external.name),
               category: external.category,
               subCategory: external.subCategory,
-              phone: external.phone,
-              whatsapp: external.whatsapp,
-              email: external.email,
-              websiteUrl: external.websiteUrl,
-              instagramUrl: external.instagramUrl,
               facebookUrl: external.facebookUrl,
               linkedinUrl: external.linkedinUrl,
               googleMapsUrl: external.googleMapsUrl,
-              addressLine: external.addressLine,
               district: external.district,
               city: external.city,
               state: external.state,
@@ -153,7 +149,9 @@ export async function processCompanyDiscovery(
               rating: external.rating,
               reviewsCount: external.reviewsCount,
               priceLevel: external.priceLevel,
-              businessStatus: external.businessStatus
+              businessStatus: external.businessStatus,
+              websiteStatus: "UNKNOWN",
+              enrichmentStatus: "PENDING"
             }
           }
         },
@@ -169,27 +167,33 @@ export async function processCompanyDiscovery(
               rating: external.rating,
               reviewsCount: external.reviewsCount,
               businessStatus: external.businessStatus,
-              phone: external.phone ?? undefined,
-              whatsapp: external.whatsapp ?? undefined,
-              email: external.email ?? undefined,
-              websiteUrl: external.websiteUrl ?? undefined,
-              instagramUrl: external.instagramUrl ?? undefined,
               facebookUrl: external.facebookUrl ?? undefined,
               linkedinUrl: external.linkedinUrl ?? undefined,
               googleMapsUrl: external.googleMapsUrl ?? undefined,
-              addressLine: external.addressLine ?? undefined,
               district: external.district ?? undefined,
               city: external.city ?? undefined,
               state: external.state ?? undefined,
               country: external.country ?? undefined,
               postalCode: external.postalCode ?? undefined,
               latitude: external.latitude ?? undefined,
-              longitude: external.longitude ?? undefined
+              longitude: external.longitude ?? undefined,
+              enrichmentStatus: "PENDING"
             }
           }
         },
         select: { companyId: true }
       });
+
+      await registerProviderEvidence(
+        evidenceEngine,
+        {
+          organizationId,
+          companyId: mapping.companyId,
+          searchId,
+          runId: runToken
+        },
+        external
+      );
 
       await prisma.searchCompany.upsert({
         where: { searchId_companyId: { searchId, companyId: mapping.companyId } },

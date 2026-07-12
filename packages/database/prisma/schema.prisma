@@ -44,6 +44,23 @@ enum WebsiteAnalysisStatus {
   UNREACHABLE
   FAILED
   NO_WEBSITE
+  JS_RENDER_REQUIRED
+}
+
+enum WebsiteStatus {
+  FOUND
+  UNKNOWN
+  NOT_FOUND_AFTER_SEARCH
+  INACCESSIBLE
+  JS_RENDER_REQUIRED
+}
+
+enum EnrichmentStatus {
+  PENDING
+  PARTIAL
+  COMPLETE
+  REVIEW_REQUIRED
+  FAILED
 }
 
 enum OpportunityPriority {
@@ -301,7 +318,7 @@ model Search {
 }
 
 model Company {
-  id               String    @id @default(cuid())
+  id               String           @id @default(cuid())
   organizationId   String
   /// @deprecated Use CompanyExternalMapping.provider.
   externalProvider String?
@@ -316,6 +333,8 @@ model Company {
   whatsapp         String?
   email            String?
   cnpj             String?
+  websiteStatus    WebsiteStatus    @default(UNKNOWN)
+  enrichmentStatus EnrichmentStatus @default(PENDING)
   websiteUrl       String?
   instagramUrl     String?
   facebookUrl      String?
@@ -337,8 +356,8 @@ model Company {
   isClaimed        Boolean?
   enrichedAt       DateTime?
   lastAnalyzedAt   DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   searches         SearchCompany[]
@@ -357,6 +376,7 @@ model Company {
   @@index([organizationId, rating])
   @@index([organizationId, createdAt(sort: Desc)])
   @@index([organizationId, lastAnalyzedAt])
+  @@index([organizationId, enrichmentStatus])
   @@index([organizationId, normalizedName])
   @@map("companies")
 }

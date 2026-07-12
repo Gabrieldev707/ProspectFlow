@@ -2,6 +2,7 @@ import {
   type ActivityType,
   type ConfidenceLevel,
   type CreditTransactionType,
+  type EnrichmentStatus,
   type MessageChannel,
   type MessageTone,
   type OpportunityPriority,
@@ -13,7 +14,8 @@ import {
   type RecommendedService,
   type SearchDataSource,
   type SearchStatus,
-  type WebsiteAnalysisStatus
+  type WebsiteAnalysisStatus,
+  type WebsiteStatus
 } from "./enums.js";
 import type { ScoreBreakdownItem } from "./scoring/opportunity-scoring.js";
 
@@ -80,6 +82,7 @@ export interface CompanyDTO {
   phone: string | null;
   whatsapp: string | null;
   email: string | null;
+  cnpj: string | null;
   websiteUrl: string | null;
   instagramUrl: string | null;
   facebookUrl: string | null;
@@ -97,6 +100,8 @@ export interface CompanyDTO {
   reviewsCount: number | null;
   priceLevel: number | null;
   businessStatus: string | null;
+  websiteStatus: WebsiteStatus;
+  enrichmentStatus: EnrichmentStatus;
   enrichedAt: string | null;
   lastAnalyzedAt: string | null;
   createdAt: string;

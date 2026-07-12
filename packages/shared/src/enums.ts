@@ -157,7 +157,8 @@ export const WebsiteAnalysisStatus = {
   COMPLETED: "COMPLETED",
   UNREACHABLE: "UNREACHABLE",
   FAILED: "FAILED",
-  NO_WEBSITE: "NO_WEBSITE"
+  NO_WEBSITE: "NO_WEBSITE",
+  JS_RENDER_REQUIRED: "JS_RENDER_REQUIRED"
 } as const;
 export type WebsiteAnalysisStatus =
   (typeof WebsiteAnalysisStatus)[keyof typeof WebsiteAnalysisStatus];
@@ -182,6 +183,25 @@ export const WebsitePresence = {
   VERIFIED_ABSENT: "VERIFIED_ABSENT"
 } as const;
 export type WebsitePresence = (typeof WebsitePresence)[keyof typeof WebsitePresence];
+
+export const WebsiteStatus = {
+  FOUND: "FOUND",
+  UNKNOWN: "UNKNOWN",
+  NOT_FOUND_AFTER_SEARCH: "NOT_FOUND_AFTER_SEARCH",
+  INACCESSIBLE: "INACCESSIBLE",
+  JS_RENDER_REQUIRED: "JS_RENDER_REQUIRED"
+} as const;
+export type WebsiteStatus = (typeof WebsiteStatus)[keyof typeof WebsiteStatus];
+
+export const EnrichmentStatus = {
+  PENDING: "PENDING",
+  PARTIAL: "PARTIAL",
+  COMPLETE: "COMPLETE",
+  REVIEW_REQUIRED: "REVIEW_REQUIRED",
+  FAILED: "FAILED"
+} as const;
+export type EnrichmentStatus =
+  (typeof EnrichmentStatus)[keyof typeof EnrichmentStatus];
 
 export const BusinessStatus = {
   OPERATIONAL: "OPERATIONAL",
