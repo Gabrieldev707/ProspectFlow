@@ -43,5 +43,9 @@ export const queryKeys = {
     companies: (city: string, categories: string[]) =>
       ["radar", "companies", city, [...categories].sort()] as const,
     evidence: (companyId: string) => ["radar", "evidence", companyId] as const
+  },
+  hermes: {
+    all: ["hermes"] as const,
+    approvals: ["hermes", "approvals"] as const
   }
 } as const;

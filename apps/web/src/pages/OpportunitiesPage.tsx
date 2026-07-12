@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Flame, Globe2, Mail, MapPin, Phone, Search, Sparkles, Star, Target } from "lucide-react";
+import { ArrowUpRight, Bot, Flame, Globe2, Mail, MapPin, Phone, Search, Sparkles, Star, Target } from "lucide-react";
 import { useDeferredValue, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import type { ListOpportunitiesQuery, OpportunityDTO } from "@prospectflow/shared";
@@ -11,6 +11,7 @@ import { StatusTransitionDialog } from "../components/StatusTransitionDialog.js"
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import { queryKeys } from "../hooks/query-keys.js";
 import { useOpportunities } from "../hooks/use-crm-intelligence.js";
+import { useAnalyzeOpportunity } from "../hooks/use-hermes.js";
 import { apiErrorMessage } from "../lib/api.js";
 import { formatOpportunityLocation, getPrimaryRecommendationReason } from "../lib/crm-presentation.js";
 import { formatCurrencyRange, OPPORTUNITY_STATUS_LABELS } from "../lib/labels.js";
@@ -37,6 +38,7 @@ export function OpportunitiesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityDTO | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [hermesNotice, setHermesNotice] = useState<string | null>(null);
   const queryClient = useQueryClient();
   const filters = Object.fromEntries(
     Object.entries(DEFAULT_FILTERS).map(([key, fallback]) => [key, searchParams.get(key) ?? fallback])
@@ -75,6 +77,7 @@ export function OpportunitiesPage() {
     sortOrder: filters.sortOrder as ListOpportunitiesQuery["sortOrder"]
   };
   const opportunitiesQuery = useOpportunities(queryParams);
+  const analyzeWithHermes = useAnalyzeOpportunity();
 
   const favoriteMutation = useMutation({
     mutationFn: toggleOpportunityFavorite,
@@ -110,7 +113,7 @@ export function OpportunitiesPage() {
     <main className="page opportunities-page">
       <div className="page-header page-header-featured">
         <div><span className="eyebrow">Inteligência comercial</span><h1>Oportunidades</h1><p>Priorize empresas com maior chance de contratar seus serviços.</p></div>
-        <Link className="btn btn-primary" to="/app/searches/new"><Search size={16} /> Buscar novas empresas</Link>
+        <div className="inline-actions"><Link className="btn" to="/app/approvals"><Bot size={16} /> Contatos Hermes</Link><Link className="btn btn-primary" to="/app/searches/new"><Search size={16} /> Buscar novas empresas</Link></div>
       </div>
 
       <section className="metric-strip" aria-label="Resumo das oportunidades">
@@ -122,6 +125,7 @@ export function OpportunitiesPage() {
 
       {searchId ? <div className="context-banner"><Target size={16} /><span>Exibindo oportunidades de uma pesquisa específica.</span><button type="button" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("searchId"); setSearchParams(next); }}>Ver todas</button></div> : null}
       {actionError ? <div className="alert-error" role="alert">{actionError}</div> : null}
+      {hermesNotice ? <div className="context-banner"><Bot size={16} /><span>{hermesNotice}</span><Link to="/app/approvals">Revisar no Hermes</Link></div> : null}
 
       <OpportunityFilters values={filters} active={filtersActive} onChange={setFilter} onClear={clearFilters} />
 
@@ -137,7 +141,7 @@ export function OpportunitiesPage() {
               <td><div className="recommendation-cell"><ServiceBadge service={opportunity.recommendedService} /><span>{formatCurrencyRange(opportunity.estimatedTicketMin, opportunity.estimatedTicketMax)}</span><small title={getPrimaryRecommendationReason(opportunity)}>{getPrimaryRecommendationReason(opportunity)}</small></div></td>
               <td><div className="presence-cell"><span className={opportunity.company.websiteUrl ? "presence-item ok" : "presence-item opportunity"}><Globe2 size={14} /> {opportunity.company.websiteUrl ? "Com site" : "Sem site"}</span>{opportunity.company.phone ? <a href={`tel:${opportunity.company.phone}`}><Phone size={13} /> {opportunity.company.phone}</a> : null}{opportunity.company.email ? <a href={`mailto:${opportunity.company.email}`}><Mail size={13} /> {opportunity.company.email}</a> : null}</div></td>
               <td><button type="button" className="btn btn-sm" onClick={() => setSelectedOpportunity(opportunity)}>{OPPORTUNITY_STATUS_LABELS[opportunity.status]}</button></td>
-              <td><Link className="table-open-button" to={`/app/companies/${opportunity.companyId}`} aria-label={`Abrir detalhes de ${opportunity.company.name}`}><ArrowUpRight size={16} /></Link></td>
+              <td><div className="inline-actions"><button type="button" className="table-open-button" title="Analisar com Hermes" aria-label={`Analisar ${opportunity.company.name} com Hermes`} disabled={analyzeWithHermes.isPending && analyzeWithHermes.variables === opportunity.id} onClick={() => analyzeWithHermes.mutate(opportunity.id, { onSuccess: () => { setActionError(null); setHermesNotice(`Abordagem para ${opportunity.company.name} aguardando sua aprovação.`); }, onError: (error) => setActionError(apiErrorMessage(error)) })}>{analyzeWithHermes.isPending && analyzeWithHermes.variables === opportunity.id ? <span className="spinner spinner-sm" /> : <Bot size={16} />}</button><Link className="table-open-button" to={`/app/companies/${opportunity.companyId}`} aria-label={`Abrir detalhes de ${opportunity.company.name}`}><ArrowUpRight size={16} /></Link></div></td>
             </tr>;
           })}</tbody></table></div><Pagination page={data.page} totalPages={data.totalPages} total={data.total} onPageChange={setPage} /></>
         )}

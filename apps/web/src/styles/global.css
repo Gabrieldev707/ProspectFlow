@@ -4518,3 +4518,163 @@ p { margin: 0; }
   .radar-evidence-item { flex-direction: column; }
   .radar-evidence-meta { justify-content: flex-start; }
 }
+
+/* ---------------------------------------------------------------- Hermes contact agent */
+
+.modal-drawer {
+  align-self: stretch;
+  max-width: 650px;
+  max-height: calc(100vh - 24px);
+  margin-left: auto;
+  border-radius: 18px;
+  animation-name: hermes-drawer-in;
+}
+
+.modal-drawer .modal-body { max-height: calc(100vh - 132px); }
+
+@keyframes hermes-drawer-in {
+  from { opacity: 0; transform: translateX(24px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+.hermes-page { max-width: 1400px; gap: 24px; }
+
+.hermes-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  min-height: 164px;
+  padding: 27px 29px;
+  color: #f8fbff;
+  border: 1px solid rgba(164, 136, 255, 0.34);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 82% 0%, rgba(139, 101, 255, 0.3), transparent 32%),
+    linear-gradient(125deg, #11142d 0%, #24204b 56%, #3b2e70 100%);
+  box-shadow: 0 20px 44px rgba(24, 19, 58, 0.18);
+}
+
+.hermes-hero::after {
+  content: "";
+  position: absolute;
+  right: -30px;
+  bottom: -110px;
+  width: 290px;
+  height: 290px;
+  border: 1px solid rgba(204, 188, 255, 0.16);
+  border-radius: 50%;
+  box-shadow: 0 0 0 43px rgba(173, 145, 255, 0.06), 0 0 0 88px rgba(173, 145, 255, 0.035);
+}
+
+.hermes-hero-copy,
+.hermes-safety-pill { position: relative; z-index: 1; }
+.hermes-hero-copy { display: flex; align-items: flex-start; gap: 15px; }
+.hermes-hero-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(203, 185, 255, 0.28);
+  border-radius: 14px;
+  color: #c8b8ff;
+  background: rgba(151, 112, 255, 0.14);
+}
+.hermes-hero .eyebrow { color: #bca8ff; }
+.hermes-hero h1 { margin-top: 4px; font-size: clamp(25px, 3vw, 34px); letter-spacing: -0.035em; }
+.hermes-hero p { max-width: 710px; margin-top: 7px; color: #c8c5de; line-height: 1.55; }
+.hermes-safety-pill { display: inline-flex; align-items: center; gap: 7px; min-width: max-content; padding: 9px 12px; border: 1px solid rgba(143, 231, 189, 0.2); border-radius: 999px; color: #9ae5c0; background: rgba(7, 66, 45, 0.28); font-size: 12px; font-weight: 650; }
+
+.hermes-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.hermes-metrics article { display: flex; align-items: center; gap: 11px; padding: 15px 16px; border: 1px solid var(--border); border-radius: 13px; background: var(--bg-card); box-shadow: var(--shadow-sm); }
+.hermes-metrics article > div { display: flex; flex-direction: column; gap: 2px; }
+.hermes-metrics strong { font-size: 19px; letter-spacing: -0.025em; }
+.hermes-metrics article > div > span { color: var(--ink-muted); font-size: 11.5px; }
+.hermes-metric-icon { display: inline-flex; align-items: center; justify-content: center; width: 35px; height: 35px; border-radius: 10px; }
+.hermes-metric-blue { color: #2563a5; background: #e9f3ff; }
+.hermes-metric-red { color: #b33b4b; background: #fff0f2; }
+.hermes-metric-green { color: #087347; background: #e7f7ef; }
+.hermes-metric-violet { color: #6449bd; background: #f0ecff; }
+
+.hermes-queue { display: flex; flex-direction: column; gap: 13px; }
+.hermes-section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.hermes-section-heading h2 { font-size: 17px; }
+.hermes-section-heading p { margin-top: 2px; color: var(--ink-muted); font-size: 12px; }
+.hermes-approval-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.hermes-approval-card { display: flex; flex-direction: column; padding: 17px; border: 1px solid var(--border); border-radius: 15px; background: var(--bg-card); box-shadow: var(--shadow-sm); transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; }
+.hermes-approval-card:hover { transform: translateY(-2px); border-color: #c9bdf0; box-shadow: 0 13px 28px rgba(55, 39, 104, 0.1); }
+.hermes-card-topline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.hermes-priority { display: inline-flex; align-items: center; width: max-content; padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 750; letter-spacing: 0.04em; text-transform: uppercase; }
+.hermes-priority-low { color: #596270; background: #edf0f4; }
+.hermes-priority-medium { color: #9b6900; background: #fff4d3; }
+.hermes-priority-high { color: #9c3f15; background: #fff0e7; }
+.hermes-priority-urgent { color: #ac263d; background: #ffe8ed; }
+.hermes-card-time { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-muted); font-size: 10.5px; }
+.hermes-company-heading { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+.hermes-company-heading > span { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 39px; height: 39px; border-radius: 11px; color: #654bad; background: #efeaff; font-size: 11px; font-weight: 750; }
+.hermes-company-heading h3 { font-size: 14px; }
+.hermes-company-heading p { margin-top: 2px; color: var(--ink-muted); font-size: 11px; }
+.hermes-card-recommendation { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 11px; border-radius: 10px; color: #433b62; background: #f7f5fc; }
+.hermes-card-recommendation svg { flex: 0 0 auto; color: #7658c9; }
+.hermes-card-recommendation p { font-size: 11.5px; line-height: 1.45; }
+.hermes-card-facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 11px; }
+.hermes-card-facts > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 8px; border: 1px solid #eceaf2; border-radius: 8px; }
+.hermes-card-facts span { color: var(--ink-muted); font-size: 9.5px; }
+.hermes-card-facts strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; text-transform: capitalize; }
+.hermes-draft-preview { display: -webkit-box; min-height: 54px; margin: 12px 2px; overflow: hidden; color: var(--ink-secondary); font-size: 11.5px; font-style: italic; line-height: 1.55; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.hermes-review-button { width: 100%; margin-top: auto; }
+
+.hermes-drawer-content { display: flex; flex-direction: column; gap: 15px; }
+.hermes-decision-banner { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 13px; border: 1px solid #ddd5f6; border-radius: 12px; background: linear-gradient(110deg, #faf9ff, #f5f1ff); }
+.hermes-decision-banner > span:first-child { display: inline-flex; align-items: center; justify-content: center; width: 39px; height: 39px; border-radius: 10px; color: #654bad; background: #eae3ff; }
+.hermes-decision-banner strong { font-size: 12.5px; }
+.hermes-decision-banner p { margin-top: 3px; color: var(--ink-muted); font-size: 11px; line-height: 1.4; }
+.hermes-decision-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.hermes-decision-facts > div { display: flex; flex-direction: column; gap: 4px; padding: 11px; border: 1px solid var(--border); border-radius: 10px; }
+.hermes-decision-facts span { color: var(--ink-muted); font-size: 10.5px; }
+.hermes-decision-facts strong { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; text-transform: capitalize; }
+.hermes-price-assumptions { border: 1px solid var(--border); border-radius: 10px; background: #fbfcfd; }
+.hermes-price-assumptions summary { display: flex; align-items: center; gap: 7px; padding: 11px; color: var(--ink-secondary); font-size: 11.5px; font-weight: 650; cursor: pointer; list-style: none; }
+.hermes-price-assumptions summary svg:last-child { margin-left: auto; transition: transform 0.15s ease; }
+.hermes-price-assumptions[open] summary svg:last-child { transform: rotate(90deg); }
+.hermes-price-assumptions ul { margin: 0 15px 12px 35px; color: var(--ink-muted); font-size: 11px; line-height: 1.7; }
+.hermes-draft-editor { display: flex; flex-direction: column; gap: 9px; }
+.hermes-draft-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.hermes-draft-heading > div { display: flex; align-items: center; gap: 8px; }
+.hermes-draft-heading svg { color: #7558c8; }
+.hermes-draft-heading h3 { font-size: 13px; }
+.hermes-draft-heading p,
+.hermes-draft-heading > span { color: var(--ink-muted); font-size: 10.5px; }
+.hermes-draft-editor .textarea { min-height: 145px; line-height: 1.55; }
+.hermes-copy-button { align-self: flex-end; }
+.hermes-risk-box { display: flex; align-items: flex-start; gap: 9px; padding: 11px; border: 1px solid #f2dcc1; border-radius: 10px; color: #805514; background: #fffaf1; }
+.hermes-risk-box > svg { flex: 0 0 auto; }
+.hermes-risk-box strong { font-size: 11.5px; }
+.hermes-risk-box ul { margin: 4px 0 0 16px; font-size: 10.5px; line-height: 1.55; }
+.hermes-feedback { margin: 0; }
+.hermes-approval-actions { display: flex; flex-direction: column; gap: 9px; padding-top: 3px; }
+.hermes-approve-button { width: 100%; background: #13764b; border-color: #13764b; }
+.hermes-approve-button:hover:not(:disabled) { background: #0d633e; border-color: #0d633e; }
+.hermes-reject-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+
+@media (max-width: 1100px) {
+  .hermes-approval-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hermes-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .modal-drawer { max-width: 100%; max-height: calc(100vh - 12px); border-radius: 14px; }
+  .hermes-hero { align-items: flex-start; flex-direction: column; padding: 21px; }
+  .hermes-safety-pill { min-width: 0; }
+  .hermes-metrics,
+  .hermes-approval-grid,
+  .hermes-decision-facts { grid-template-columns: 1fr; }
+  .hermes-section-heading { align-items: flex-start; flex-direction: column; }
+  .hermes-reject-row { grid-template-columns: 1fr; }
+  .hermes-decision-banner { grid-template-columns: 40px minmax(0, 1fr); }
+  .hermes-decision-banner > .hermes-priority { grid-column: 2; }
+}
