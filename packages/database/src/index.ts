@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 export * from "@prisma/client";
 export * from "./credit-service.js";
 export * from "./job-records.js";
+export * from "./company-external-mapping.js";
 
 let prismaInstance: PrismaClient | null = null;
 

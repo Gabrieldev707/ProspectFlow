@@ -35,10 +35,40 @@ export async function processCompanyEnrichment(
   }
 
   const company = await prisma.company.findFirst({
-    where: { id: companyId, organizationId }
+    where: { id: companyId, organizationId },
+    include: {
+      externalMappings: { orderBy: { firstSeenAt: "asc" } }
+    }
   });
   if (!company) {
     logger.warn({ companyId }, "enrichment: company not found, skipping");
+    return;
+  }
+
+  let placesProvider: ReturnType<typeof getPlacesProvider>;
+  try {
+    placesProvider = getPlacesProvider();
+  } catch (error) {
+    logger.error(
+      { err: error, companyId },
+      "enrichment: places provider unavailable, continuing pipeline"
+    );
+    await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
+    return;
+  }
+  const providerMapping = company.externalMappings.find(
+    (mapping) => mapping.provider === placesProvider.name
+  );
+  const externalId =
+    providerMapping?.externalId ??
+    (company.externalProvider === placesProvider.name ? company.externalId : null);
+
+  if (!externalId) {
+    logger.warn(
+      { companyId, provider: placesProvider.name },
+      "enrichment: company has no external mapping for active provider"
+    );
+    await enqueueWebsiteAnalysis({ companyId, organizationId, searchId, runToken });
     return;
   }
 
@@ -55,7 +85,7 @@ export async function processCompanyEnrichment(
     });
     charged = true;
 
-    const details = await getPlacesProvider().getCompanyDetails(company.externalId);
+    const details = await placesProvider.getCompanyDetails(externalId);
 
     if (details) {
       await prisma.company.update({

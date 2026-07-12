@@ -106,7 +106,12 @@ export async function processOpportunityScoring(
   const company = await prisma.company.findFirst({
     where: { id: companyId, organizationId },
     include: {
-      websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 }
+      websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 },
+      externalMappings: {
+        orderBy: { firstSeenAt: "asc" },
+        select: { provider: true },
+        take: 1
+      }
     }
   });
 
@@ -140,7 +145,9 @@ export async function processOpportunityScoring(
     website: websiteInput,
     // The record must not be penalized for fields its source never offers
     // (Geoapify/OSM has no ratings or review counts).
-    capabilities: capabilitiesForProvider(company.externalProvider)
+    capabilities: capabilitiesForProvider(
+      company.externalMappings[0]?.provider ?? company.externalProvider
+    )
   };
 
   const scoring = opportunityScoringService.score(scoringInput);

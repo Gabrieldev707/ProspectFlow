@@ -186,10 +186,11 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  owner              User                 @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  owner              User                     @relation("OrganizationOwner", fields: [ownerId], references: [id])
   members            OrganizationMember[]
   searches           Search[]
   companies          Company[]
+  externalMappings   CompanyExternalMapping[]
   opportunities      Opportunity[]
   activities         CRMActivity[]
   creditTransactions CreditTransaction[]
@@ -263,8 +264,10 @@ model Search {
 model Company {
   id               String    @id @default(cuid())
   organizationId   String
-  externalProvider String
-  externalId       String
+  /// @deprecated Use CompanyExternalMapping.provider.
+  externalProvider String?
+  /// @deprecated Use CompanyExternalMapping.externalId.
+  externalId       String?
   name             String
   normalizedName   String
   description      String?
@@ -297,15 +300,15 @@ model Company {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt
 
-  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  searches        SearchCompany[]
-  websiteAnalyses WebsiteAnalysis[]
-  opportunities   Opportunity[]
-  aiAnalyses      AIAnalysis[]
-  contacts        Contact[]
-  proposals       Proposal[]
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  searches         SearchCompany[]
+  websiteAnalyses  WebsiteAnalysis[]
+  opportunities    Opportunity[]
+  aiAnalyses       AIAnalysis[]
+  contacts         Contact[]
+  proposals        Proposal[]
+  externalMappings CompanyExternalMapping[]
 
-  @@unique([organizationId, externalProvider, externalId])
   @@index([organizationId, city])
   @@index([organizationId, district])
   @@index([organizationId, category])
@@ -315,6 +318,27 @@ model Company {
   @@index([organizationId, lastAnalyzedAt])
   @@index([organizationId, normalizedName])
   @@map("companies")
+}
+
+model CompanyExternalMapping {
+  id             String   @id @default(cuid())
+  organizationId String
+  companyId      String
+  provider       String
+  externalId     String
+  sourceUrl      String?
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @updatedAt
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, externalId])
+  @@index([companyId])
+  @@map("company_external_mappings")
 }
 
 model SearchCompany {

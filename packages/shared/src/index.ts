@@ -5,3 +5,4 @@ export * from "./dto.js";
 export * from "./schemas.js";
 export * from "./scoring/opportunity-scoring.js";
 export * from "./scoring/service-recommendation.js";
+export * from "./data-engine/index.js";

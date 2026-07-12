@@ -58,7 +58,24 @@ export class CompanyService {
         ? { reviewsCount: { gte: query.minReviews } }
         : {}),
       ...(query.source
-        ? { externalProvider: { equals: query.source, mode: "insensitive" } }
+        ? {
+            OR: [
+              {
+                externalMappings: {
+                  some: {
+                    provider: { equals: query.source, mode: "insensitive" }
+                  }
+                }
+              },
+              {
+                externalMappings: { none: {} },
+                externalProvider: {
+                  equals: query.source,
+                  mode: "insensitive"
+                }
+              }
+            ]
+          }
         : {}),
       ...(query.businessStatus ? { businessStatus: query.businessStatus } : {}),
       ...(query.analyzed === true ? { lastAnalyzedAt: { not: null } } : {}),

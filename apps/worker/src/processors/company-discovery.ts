@@ -111,78 +111,92 @@ export async function processCompanyDiscovery(
     for (const external of unique) {
       position += 1;
 
-      const company = await prisma.company.upsert({
+      const mapping = await prisma.companyExternalMapping.upsert({
         where: {
-          organizationId_externalProvider_externalId: {
+          organizationId_provider_externalId: {
             organizationId,
-            externalProvider: external.provider,
+            provider: external.provider,
             externalId: external.externalId
           }
         },
         create: {
-          organizationId,
-          externalProvider: external.provider,
+          provider: external.provider,
           externalId: external.externalId,
-          name: external.name,
-          normalizedName: normalizeCompanyName(external.name),
-          category: external.category,
-          subCategory: external.subCategory,
-          phone: external.phone,
-          whatsapp: external.whatsapp,
-          email: external.email,
-          websiteUrl: external.websiteUrl,
-          instagramUrl: external.instagramUrl,
-          facebookUrl: external.facebookUrl,
-          linkedinUrl: external.linkedinUrl,
-          googleMapsUrl: external.googleMapsUrl,
-          addressLine: external.addressLine,
-          district: external.district,
-          city: external.city,
-          state: external.state,
-          country: external.country,
-          postalCode: external.postalCode,
-          latitude: external.latitude,
-          longitude: external.longitude,
-          rating: external.rating,
-          reviewsCount: external.reviewsCount,
-          priceLevel: external.priceLevel,
-          businessStatus: external.businessStatus
+          sourceUrl: external.googleMapsUrl,
+          organization: { connect: { id: organizationId } },
+          company: {
+            create: {
+              organization: { connect: { id: organizationId } },
+              externalProvider: external.provider,
+              externalId: external.externalId,
+              name: external.name,
+              normalizedName: normalizeCompanyName(external.name),
+              category: external.category,
+              subCategory: external.subCategory,
+              phone: external.phone,
+              whatsapp: external.whatsapp,
+              email: external.email,
+              websiteUrl: external.websiteUrl,
+              instagramUrl: external.instagramUrl,
+              facebookUrl: external.facebookUrl,
+              linkedinUrl: external.linkedinUrl,
+              googleMapsUrl: external.googleMapsUrl,
+              addressLine: external.addressLine,
+              district: external.district,
+              city: external.city,
+              state: external.state,
+              country: external.country,
+              postalCode: external.postalCode,
+              latitude: external.latitude,
+              longitude: external.longitude,
+              rating: external.rating,
+              reviewsCount: external.reviewsCount,
+              priceLevel: external.priceLevel,
+              businessStatus: external.businessStatus
+            }
+          }
         },
         update: {
-          // Refresh volatile data on rediscovery.
-          name: external.name,
-          normalizedName: normalizeCompanyName(external.name),
-          category: external.category ?? undefined,
-          subCategory: external.subCategory ?? undefined,
-          rating: external.rating,
-          reviewsCount: external.reviewsCount,
-          businessStatus: external.businessStatus,
-          phone: external.phone ?? undefined,
-          whatsapp: external.whatsapp ?? undefined,
-          email: external.email ?? undefined,
-          websiteUrl: external.websiteUrl ?? undefined,
-          instagramUrl: external.instagramUrl ?? undefined,
-          facebookUrl: external.facebookUrl ?? undefined,
-          linkedinUrl: external.linkedinUrl ?? undefined,
-          googleMapsUrl: external.googleMapsUrl ?? undefined,
-          addressLine: external.addressLine ?? undefined,
-          district: external.district ?? undefined,
-          city: external.city ?? undefined,
-          state: external.state ?? undefined,
-          country: external.country ?? undefined,
-          postalCode: external.postalCode ?? undefined,
-          latitude: external.latitude ?? undefined,
-          longitude: external.longitude ?? undefined
-        }
+          sourceUrl: external.googleMapsUrl ?? undefined,
+          company: {
+            update: {
+              // Refresh volatile data on rediscovery.
+              name: external.name,
+              normalizedName: normalizeCompanyName(external.name),
+              category: external.category ?? undefined,
+              subCategory: external.subCategory ?? undefined,
+              rating: external.rating,
+              reviewsCount: external.reviewsCount,
+              businessStatus: external.businessStatus,
+              phone: external.phone ?? undefined,
+              whatsapp: external.whatsapp ?? undefined,
+              email: external.email ?? undefined,
+              websiteUrl: external.websiteUrl ?? undefined,
+              instagramUrl: external.instagramUrl ?? undefined,
+              facebookUrl: external.facebookUrl ?? undefined,
+              linkedinUrl: external.linkedinUrl ?? undefined,
+              googleMapsUrl: external.googleMapsUrl ?? undefined,
+              addressLine: external.addressLine ?? undefined,
+              district: external.district ?? undefined,
+              city: external.city ?? undefined,
+              state: external.state ?? undefined,
+              country: external.country ?? undefined,
+              postalCode: external.postalCode ?? undefined,
+              latitude: external.latitude ?? undefined,
+              longitude: external.longitude ?? undefined
+            }
+          }
+        },
+        select: { companyId: true }
       });
 
       await prisma.searchCompany.upsert({
-        where: { searchId_companyId: { searchId, companyId: company.id } },
-        create: { searchId, companyId: company.id, position },
+        where: { searchId_companyId: { searchId, companyId: mapping.companyId } },
+        create: { searchId, companyId: mapping.companyId, position },
         update: { position }
       });
 
-      companyIds.push(company.id);
+      companyIds.push(mapping.companyId);
       await job.updateProgress(Math.round((position / unique.length) * 100));
     }
 

@@ -3,6 +3,7 @@ import { SEARCH_ERROR_CODES, type PlacesProvider } from "@prospectflow/shared";
 import { GeoapifyPlacesProvider } from "./geoapify-places-provider.js";
 import { GooglePlacesProvider } from "./google-places-provider.js";
 import { MockPlacesProvider } from "./mock-places-provider.js";
+import { PlacesDataEngineAdapter } from "./data-engine-adapter.js";
 
 /**
  * Thrown when real data collection is not properly configured.
@@ -19,6 +20,7 @@ export class PlacesConfigurationError extends Error {
 }
 
 let provider: PlacesProvider | null = null;
+let dataEngineAdapter: PlacesDataEngineAdapter | null = null;
 
 export function getPlacesProvider(): PlacesProvider {
   if (provider) return provider;
@@ -67,7 +69,15 @@ export function getPlacesProvider(): PlacesProvider {
   return provider;
 }
 
+export function getDataEnginePlacesProvider(): PlacesDataEngineAdapter {
+  if (!dataEngineAdapter) {
+    dataEngineAdapter = new PlacesDataEngineAdapter(getPlacesProvider());
+  }
+  return dataEngineAdapter;
+}
+
 /** Test hook — clears the cached provider instance. */
 export function resetPlacesProvider(): void {
   provider = null;
+  dataEngineAdapter = null;
 }

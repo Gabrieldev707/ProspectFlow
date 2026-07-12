@@ -3,7 +3,12 @@ import { resetEnvCache } from "@prospectflow/config";
 import { GeoapifyPlacesProvider } from "./geoapify-places-provider.js";
 import { GooglePlacesProvider } from "./google-places-provider.js";
 import { MockPlacesProvider } from "./mock-places-provider.js";
-import { PlacesConfigurationError, getPlacesProvider, resetPlacesProvider } from "./factory.js";
+import {
+  PlacesConfigurationError,
+  getDataEnginePlacesProvider,
+  getPlacesProvider,
+  resetPlacesProvider
+} from "./factory.js";
 
 const ENV_KEYS = [
   "PLACES_PROVIDER",
@@ -58,6 +63,17 @@ describe("getPlacesProvider (seleção por variável de ambiente)", () => {
     const provider = getPlacesProvider();
     expect(provider).toBeInstanceOf(GooglePlacesProvider);
     expect(provider.name).toBe("google");
+  });
+
+  it("expõe o provider legado pelo contrato do Data Engine", () => {
+    process.env.PLACES_PROVIDER = "google";
+    process.env.GOOGLE_PLACES_API_KEY = "gp-123";
+    resetEnvCache();
+
+    const provider = getDataEnginePlacesProvider();
+
+    expect(provider.name).toBe("google");
+    expect(provider).toBe(getDataEnginePlacesProvider());
   });
 
   it("google sem chave também falha claramente", () => {
