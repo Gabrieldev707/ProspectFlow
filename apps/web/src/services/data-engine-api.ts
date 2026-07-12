@@ -1,5 +1,4 @@
 import type {
-  CompanyDTO,
   CompanyEvidenceDTO,
   DataDiscoverInput,
   DataEnrichInput,
