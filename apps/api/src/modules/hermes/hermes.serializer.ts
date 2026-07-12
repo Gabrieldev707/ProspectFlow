@@ -35,6 +35,10 @@ type ApprovalRecord = {
     risks: string[];
     provider: string;
     model: string | null;
+    draftFallbackUsed: boolean;
+    draftLatencyMs: number | null;
+    draftPromptVersion: string;
+    draftErrorCode: string | null;
   };
 };
 
@@ -88,7 +92,11 @@ export function serializeHermesApproval(record: ApprovalRecord): HermesApprovalD
       ...decision,
       id: record.decision.id,
       provider: record.decision.provider,
-      model: record.decision.model
+      model: record.decision.model,
+      draftFallbackUsed: record.decision.draftFallbackUsed,
+      draftLatencyMs: record.decision.draftLatencyMs,
+      draftPromptVersion: record.decision.draftPromptVersion,
+      draftErrorCode: record.decision.draftErrorCode
     }
   };
 }

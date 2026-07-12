@@ -129,6 +129,10 @@ describe("processRadarScan", () => {
       data,
       updateProgress: vi.fn().mockResolvedValue(undefined)
     } as unknown as Job<MarketRadarScanJobData>);
+    await processRadarScan({
+      data,
+      updateProgress: vi.fn().mockResolvedValue(undefined)
+    } as unknown as Job<MarketRadarScanJobData>);
 
     const deepSearches = await getPrisma().search.findMany({
       where: {
@@ -137,8 +141,13 @@ describe("processRadarScan", () => {
       }
     });
     expect(deepSearches).toHaveLength(1);
-    expect(queueMocks.enqueueEnrichmentBulk).toHaveBeenCalledTimes(1);
+    expect(queueMocks.enqueueEnrichmentBulk).toHaveBeenCalledTimes(2);
     expect(queueMocks.enqueueEnrichmentBulk.mock.calls[0]?.[0]).toHaveLength(10);
+    expect(queueMocks.enqueueEnrichmentBulk.mock.calls[0]?.[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ runToken: expect.not.stringContaining(":") })
+      ])
+    );
 
     const deepSearch = deepSearches[0]!;
     const metadata = deepSearch.providerMetadata as Record<string, unknown>;

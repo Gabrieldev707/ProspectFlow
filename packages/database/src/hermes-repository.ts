@@ -31,6 +31,10 @@ export interface CreateHermesDecisionWithApprovalInput {
   contextSnapshot: Prisma.InputJsonValue;
   provider?: string;
   model?: string | null;
+  draftFallbackUsed?: boolean;
+  draftLatencyMs?: number | null;
+  draftPromptVersion?: string;
+  draftErrorCode?: string | null;
   approval: {
     actionType: ApprovalActionType;
     summary: string;
@@ -85,6 +89,10 @@ export class HermesRepository {
           contextSnapshot: input.contextSnapshot,
           provider: input.provider ?? "QWEN",
           model: input.model,
+          draftFallbackUsed: input.draftFallbackUsed ?? false,
+          draftLatencyMs: input.draftLatencyMs,
+          draftPromptVersion: input.draftPromptVersion ?? "hermes-draft-v1",
+          draftErrorCode: input.draftErrorCode,
           approvalRequest: {
             create: {
               organizationId: input.organizationId,

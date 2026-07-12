@@ -7,6 +7,7 @@ import {
   evidenceParamsSchema,
   listEvidenceQuerySchema,
   marketRadarResultsQuerySchema,
+  marketRadarJobParamsSchema,
   marketRadarScanSchema,
   rejectEvidenceSchema
 } from "@prospectflow/shared";
@@ -14,6 +15,7 @@ import { authenticate, requireAuth } from "../../lib/authenticate.js";
 import { dataService } from "./data.service.js";
 
 const routeRateLimit = { max: 20, timeWindow: "1 minute" };
+const radarPollingRateLimit = { max: 60, timeWindow: "1 minute" };
 
 export async function dataRoutes(app: FastifyInstance): Promise<void> {
   const router = app.withTypeProvider<ZodTypeProvider>();
@@ -44,7 +46,7 @@ export async function dataRoutes(app: FastifyInstance): Promise<void> {
   router.get(
     "/market-radar/results",
     {
-      config: { rateLimit: routeRateLimit },
+      config: { rateLimit: radarPollingRateLimit },
       schema: {
         tags: ["data-engine"],
         summary: "Lista os resultados mais recentes do radar local",
@@ -143,6 +145,23 @@ export async function dataRoutes(app: FastifyInstance): Promise<void> {
         request.body
       );
       return reply.code(202).send(result);
+    }
+  );
+
+  router.get(
+    "/market-radar/jobs/:jobId",
+    {
+      config: { rateLimit: radarPollingRateLimit },
+      schema: {
+        tags: ["data-engine"],
+        summary: "Consulta o progresso de uma execução do radar local",
+        security: [{ bearerAuth: [] }],
+        params: marketRadarJobParamsSchema
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return dataService.getMarketScanStatus(auth.organizationId, request.params.jobId);
     }
   );
 }

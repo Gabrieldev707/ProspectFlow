@@ -1,4 +1,4 @@
-import { Prisma, type JobStatus, type PrismaClient } from "@prisma/client";
+import type { JobStatus, Prisma, PrismaClient } from "@prisma/client";
 
 /**
  * JobRecord helpers shared by api (creation) and worker (status updates).
@@ -72,6 +72,19 @@ export async function markJobFailed(
   });
 }
 
+export async function markJobRetrying(
+  prisma: PrismaClient,
+  queue: string,
+  jobId: string,
+  errorMessage: string
+): Promise<void> {
+  await updateJob(prisma, queue, jobId, {
+    status: "PENDING",
+    errorMessage: errorMessage.slice(0, 2000),
+    finishedAt: null
+  });
+}
+
 export async function setJobProgress(
   prisma: PrismaClient,
   queue: string,
@@ -95,20 +108,13 @@ async function updateJob(
   }
 ): Promise<void> {
   try {
-    await prisma.jobRecord.update({
-      where: { queue_jobId: { queue, jobId } },
+    await prisma.jobRecord.updateMany({
+      where: { queue, jobId },
       data
     });
   } catch (error) {
-    // Only "record not found" is expected (jobs enqueued outside the API are
-    // not tracked). Anything else is surfaced so a transient DB failure does
-    // not silently leave a JobRecord stuck in RUNNING.
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2025"
-    ) {
-      return;
-    }
+    // Jobs chained internally are not always tracked. updateMany treats zero
+    // matches as expected while real database failures are still surfaced.
     console.error(
       `job-records: failed to update ${queue}/${jobId}:`,
       error instanceof Error ? error.message : error

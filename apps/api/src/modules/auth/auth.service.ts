@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
 import { loadEnv } from "@prospectflow/config";
-import { getPrisma } from "@prospectflow/database";
+import { getPrisma, HermesDraftProvider } from "@prospectflow/database";
 import {
   SEED_CREDITS,
   type AuthResponseDTO,
@@ -21,6 +21,11 @@ import {
 import { serializeUser } from "../../lib/serializers.js";
 
 const BCRYPT_ROUNDS = 10;
+const HERMES_PROVIDER_BY_MODE = {
+  system: HermesDraftProvider.SYSTEM,
+  ollama: HermesDraftProvider.OLLAMA,
+  external: HermesDraftProvider.EXTERNAL
+} as const;
 
 function slugify(value: string): string {
   const base = value
@@ -40,6 +45,7 @@ export class AuthService {
   }
 
   async register(input: RegisterInput): Promise<AuthResponseDTO> {
+    const env = loadEnv();
     const existing = await this.prisma.user.findUnique({
       where: { email: input.email.toLowerCase() }
     });
@@ -64,6 +70,7 @@ export class AuthService {
         ownerId: user.id,
         plan: "FREE",
         credits: SEED_CREDITS,
+        hermesDraftProvider: HERMES_PROVIDER_BY_MODE[env.HERMES_DRAFT_PROVIDER],
         members: { create: { userId: user.id, role: "OWNER" } },
         creditTransactions: {
           create: {

@@ -1,5 +1,4 @@
-import { HermesContextBuilder, HermesDecisionEngine, QwenAdapter } from "@prospectflow/ai";
-import { loadEnv } from "@prospectflow/config";
+import { HermesContextBuilder, HermesDecisionEngine } from "@prospectflow/ai";
 import {
   ApprovalActionType,
   ApprovalRiskLevel,
@@ -10,6 +9,7 @@ import {
 import type { HermesApprovalDTO } from "@prospectflow/shared";
 import { NotFoundError } from "../../lib/errors.js";
 import { serializeHermesApproval } from "./hermes.serializer.js";
+import { hermesDraftingService } from "./hermes-drafting.service.js";
 
 function strings(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -25,7 +25,8 @@ export class HermesService {
       where: { id: opportunityId, organizationId },
       include: {
         company: { include: { websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 } } },
-        activities: { orderBy: { createdAt: "desc" }, take: 20 }
+        activities: { orderBy: { createdAt: "desc" }, take: 20 },
+        organization: { select: { hermesDraftProvider: true } }
       }
     });
     if (!opportunity) throw new NotFoundError("Oportunidade");
@@ -59,13 +60,12 @@ export class HermesService {
       }
     });
     const deterministic = new HermesDecisionEngine().decide(context);
-    const env = loadEnv();
-    const drafts = await new QwenAdapter({
-      apiKey: env.QWEN_API_KEY,
-      model: env.QWEN_MODEL,
-      baseUrl: env.QWEN_BASE_URL,
-      timeoutMs: env.QWEN_TIMEOUT_MS
-    }).generateDrafts(context, deterministic);
+    const drafts = await hermesDraftingService.generate(
+      organizationId,
+      opportunity.organization.hermesDraftProvider,
+      context,
+      deterministic
+    );
     const decision = {
       ...deterministic,
       messageDraft: drafts.messageDraft,
@@ -101,6 +101,10 @@ export class HermesService {
       contextSnapshot: JSON.parse(JSON.stringify(context)) as Prisma.InputJsonValue,
       provider: drafts.provider,
       model: drafts.model,
+      draftFallbackUsed: drafts.fallbackUsed,
+      draftLatencyMs: drafts.latencyMs,
+      draftPromptVersion: drafts.promptVersion,
+      draftErrorCode: drafts.errorCode,
       approval: {
         actionType,
         summary: `${decision.recommendedAction === "FOLLOW_UP" ? "Retomar" : "Contatar"} ${opportunity.company.name} via ${decision.recommendedChannel}`,

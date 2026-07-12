@@ -47,6 +47,15 @@ const envSchema = z.object({
   QWEN_MODEL: z.string().optional().default("qwen/qwen3-32b"),
   QWEN_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1/chat/completions"),
   QWEN_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
+  HERMES_DRAFT_PROVIDER: z.enum(["system", "ollama", "external"]).default("system"),
+  OLLAMA_BASE_URL: z.string().url().default("http://localhost:11434"),
+  OLLAMA_MODEL: z.string().min(1).default("qwen2.5-coder:7b-instruct"),
+  OLLAMA_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  HERMES_EXTERNAL_AI_ENABLED: z
+    .union([z.boolean(), z.enum(["true", "false"])])
+    .transform((value) => (typeof value === "boolean" ? value : value === "true"))
+    .default(false),
+  HERMES_EXTERNAL_DAILY_LIMIT: z.coerce.number().int().min(0).default(0),
 
   WEB_URL: z.string().default("http://localhost:5173"),
   API_URL: z.string().default("http://localhost:3333"),

@@ -192,6 +192,12 @@ enum HermesChannel {
   PHONE
 }
 
+enum HermesDraftProvider {
+  SYSTEM
+  OLLAMA
+  EXTERNAL
+}
+
 enum ApprovalActionType {
   SEND_MESSAGE
   SEND_FOLLOW_UP
@@ -287,6 +293,7 @@ model Organization {
   ownerId   String
   plan      PlanType @default(FREE)
   credits   Int      @default(0)
+  hermesDraftProvider HermesDraftProvider @default(SYSTEM)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -305,6 +312,7 @@ model Organization {
   hermesDecisions     HermesDecision[]
   approvalRequests    ApprovalRequest[]
   agentExecutions     AgentExecution[]
+  hermesAIUsages      HermesAIUsage[]
 
   @@map("organizations")
 }
@@ -669,6 +677,10 @@ model HermesDecision {
   contextSnapshot     Json
   provider            String           @default("QWEN")
   model               String?
+  draftFallbackUsed   Boolean          @default(false)
+  draftLatencyMs      Int?
+  draftPromptVersion  String           @default("hermes-draft-v1")
+  draftErrorCode      String?
   createdAt           DateTime         @default(now())
   updatedAt           DateTime         @updatedAt
 
@@ -681,6 +693,22 @@ model HermesDecision {
   @@index([organizationId, opportunityId])
   @@index([companyId])
   @@map("hermes_decisions")
+}
+
+model HermesAIUsage {
+  id             String              @id @default(cuid())
+  organizationId String
+  provider       HermesDraftProvider
+  usageDate      String
+  requests       Int                 @default(0)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, usageDate])
+  @@index([organizationId, usageDate])
+  @@map("hermes_ai_usage")
 }
 
 model ApprovalRequest {

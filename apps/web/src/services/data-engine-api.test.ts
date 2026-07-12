@@ -3,6 +3,7 @@ import type { AxiosAdapter } from "axios";
 import { api } from "../lib/api.js";
 import {
   enrichCompany,
+  getMarketRadarJobStatus,
   listCompanyEvidence,
   listMarketRadarResults,
   startMarketRadarScan
@@ -48,12 +49,14 @@ describe("Data Engine API client", () => {
       categories: ["Clínicas", "Odontologia"],
       calculatedFrom: new Date("2026-07-12T12:00:00.000Z")
     });
+    await getMarketRadarJobStatus("radar-job-1");
     await enrichCompany({ companyId: "company-1" });
     await listCompanyEvidence("company-1", { page: 1, perPage: 100 });
 
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ["post", "/data/market-radar/scan"],
       ["get", "/data/market-radar/results"],
+      ["get", "/data/market-radar/jobs/radar-job-1"],
       ["post", "/data/enrich"],
       ["get", "/data/evidence/company-1"]
     ]);

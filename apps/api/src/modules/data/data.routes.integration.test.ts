@@ -234,6 +234,36 @@ describe("ProspectFlow Data API", () => {
     ]);
   });
 
+  it("reports radar progress and isolates jobs by organization", async () => {
+    const jobId = `radar-status-${suffix}`;
+    await getPrisma().jobRecord.create({
+      data: {
+        organizationId,
+        queue: "market-radar-scan",
+        jobId,
+        type: "market-radar-scan",
+        status: "RUNNING",
+        progress: 67,
+        startedAt: new Date()
+      }
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/data/market-radar/jobs/${jobId}`,
+      headers: { authorization: `Bearer ${accessToken}` }
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({ jobId, status: "RUNNING", progress: 67 });
+
+    const missing = await app.inject({
+      method: "GET",
+      url: "/api/v1/data/market-radar/jobs/job-de-outra-organizacao",
+      headers: { authorization: `Bearer ${accessToken}` }
+    });
+    expect(missing.statusCode).toBe(404);
+  });
+
   it("enforces the route rate limit with 429", async () => {
     const responses = [];
     for (let index = 0; index < 25; index += 1) {
