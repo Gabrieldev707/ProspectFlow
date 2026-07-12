@@ -19,6 +19,7 @@ import { companyRoutes } from "./modules/company/company.routes.js";
 import { creditsRoutes } from "./modules/credits/credits.routes.js";
 import { crmRoutes } from "./modules/crm/crm.routes.js";
 import { dashboardRoutes } from "./modules/dashboard/dashboard.routes.js";
+import { dataRoutes } from "./modules/data/data.routes.js";
 import { insightsRoutes } from "./modules/insights/insights.routes.js";
 import { opportunityRoutes } from "./modules/opportunity/opportunity.routes.js";
 import { proposalRoutes } from "./modules/proposal/proposal.routes.js";
@@ -121,6 +122,16 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
     const known = error instanceof Error ? error : new Error(String(error));
     const statusCode = (error as { statusCode?: unknown }).statusCode;
     const code = (error as { code?: unknown }).code;
+    const validation = (error as { validation?: unknown }).validation;
+
+    if (code === "FST_ERR_VALIDATION" || Array.isArray(validation)) {
+      return reply.status(400).send({
+        statusCode: 400,
+        error: "VALIDATION_ERROR",
+        message: known.message,
+        requestId
+      });
+    }
 
     if (typeof statusCode === "number" && statusCode < 500) {
       return reply.status(statusCode).send({
@@ -160,6 +171,7 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   await app.register(insightsRoutes, { prefix: `${API_PREFIX}/insights` });
   await app.register(proposalRoutes, { prefix: `${API_PREFIX}/proposals` });
   await app.register(settingsRoutes, { prefix: `${API_PREFIX}/settings` });
+  await app.register(dataRoutes, { prefix: `${API_PREFIX}/data` });
 
   return app;
 }
