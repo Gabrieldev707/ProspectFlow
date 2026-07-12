@@ -43,6 +43,7 @@ beforeAll(async () => {
   process.env.NODE_ENV = "test";
   process.env.PLACES_PROVIDER = "mock";
   process.env.ALLOW_MOCK_PROVIDERS = "true";
+  process.env.SERPER_API_KEY = "";
   resetEnvCache();
   resetPlacesProvider();
 

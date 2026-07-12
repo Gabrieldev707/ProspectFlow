@@ -59,7 +59,7 @@ export async function enqueueWebsiteAnalysis(
   await getQueue(QUEUES.WEBSITE_ANALYSIS).add("analyze", data, {
     jobId: `website_${data.searchId ?? "manual"}_${data.companyId}_${
       data.runToken ?? Date.now()
-    }`
+    }_${data.fallbackAttempted ? "fallback" : "initial"}`
   });
 }
 

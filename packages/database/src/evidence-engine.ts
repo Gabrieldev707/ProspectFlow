@@ -5,7 +5,8 @@ import {
   EvidenceStatus,
   ExtractionMethod,
   type CompanyEvidenceCandidate,
-  type EvidenceField as EvidenceFieldType
+  type EvidenceField as EvidenceFieldType,
+  type EvidenceStatus as EvidenceStatusType
 } from "@prospectflow/shared";
 import { type Prisma, type PrismaClient } from "@prisma/client";
 import {
@@ -23,6 +24,7 @@ export interface RegisterEvidenceInput {
   metadata?: Prisma.InputJsonValue;
   candidate: CompanyEvidenceCandidate;
   autoPromote?: boolean;
+  initialStatus?: EvidenceStatusType;
 }
 
 export interface PromoteEvidenceInput {
@@ -196,6 +198,7 @@ export class EvidenceEngineService {
           extractionMethod: input.candidate.extractionMethod,
           confidence: input.candidate.confidence,
           matchScore: input.candidate.matchScore,
+          status: input.initialStatus,
           metadata: input.metadata
         },
         update: {
@@ -208,7 +211,11 @@ export class EvidenceEngineService {
       });
     });
 
-    if (input.autoPromote !== false) {
+    if (
+      input.autoPromote !== false &&
+      (input.initialStatus === undefined ||
+        input.initialStatus === EvidenceStatus.CANDIDATE)
+    ) {
       await this.promoteForCompany({
         organizationId: input.organizationId,
         companyId: input.companyId,

@@ -253,6 +253,7 @@ export interface WebsiteAnalysisJobData {
   organizationId: string;
   searchId?: string;
   runToken?: string;
+  fallbackAttempted?: boolean;
 }
 
 export interface OpportunityScoringJobData {

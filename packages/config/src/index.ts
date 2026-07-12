@@ -24,6 +24,7 @@ const envSchema = z.object({
   PLACES_PROVIDER: z.enum(["geoapify", "google", "mock"]).default("geoapify"),
   GEOAPIFY_API_KEY: z.string().optional().default(""),
   GOOGLE_PLACES_API_KEY: z.string().optional().default(""),
+  SERPER_API_KEY: z.string().optional().default(""),
   /** Mocks are test-only. Real data is mandatory in dev and prod (spec). */
   ALLOW_MOCK_PROVIDERS: z
     .union([z.boolean(), z.enum(["true", "false"])])
@@ -36,6 +37,7 @@ const envSchema = z.object({
     .int()
     .positive()
     .default(60_000),
+  SERPER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
   PROPOSAL_PDF_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
   AI_PROVIDER: z.enum(["system", "mock", "openai"]).default("system"),
