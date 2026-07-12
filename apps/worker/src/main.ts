@@ -13,6 +13,7 @@ import { closeRedisConnection, getRedisConnection } from "./lib/redis.js";
 import { processCompanyDiscovery } from "./processors/company-discovery.js";
 import { processCompanyEnrichment } from "./processors/company-enrichment.js";
 import { processOpportunityScoring } from "./processors/opportunity-scoring.js";
+import { processRadarScan } from "./processors/radar-scan.js";
 import { processSearchFinalization } from "./processors/search-finalization.js";
 import { processWebsiteAnalysis } from "./processors/website-analysis.js";
 import { closeProducerQueues } from "./queues.js";
@@ -31,7 +32,8 @@ const specs: WorkerSpec[] = [
   { queue: QUEUES.COMPANY_ENRICHMENT, concurrency: 5, processor: processCompanyEnrichment },
   { queue: QUEUES.WEBSITE_ANALYSIS, concurrency: 3, processor: processWebsiteAnalysis },
   { queue: QUEUES.OPPORTUNITY_SCORING, concurrency: 8, processor: processOpportunityScoring },
-  { queue: QUEUES.SEARCH_FINALIZATION, concurrency: 2, processor: processSearchFinalization }
+  { queue: QUEUES.SEARCH_FINALIZATION, concurrency: 2, processor: processSearchFinalization },
+  { queue: QUEUES.MARKET_RADAR_SCAN, concurrency: 1, processor: processRadarScan }
 ];
 
 function wrapProcessor(

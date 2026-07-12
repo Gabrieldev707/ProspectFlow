@@ -1,7 +1,13 @@
 import { type Job } from "bullmq";
-import { getPrisma, type WebsiteAnalysis } from "@prospectflow/database";
+import {
+  getPrisma,
+  type Prisma,
+  type WebsiteAnalysis
+} from "@prospectflow/database";
 import {
   BusinessStatus,
+  WebsitePresence,
+  capabilitiesForProvider,
   opportunityScoringService,
   serviceRecommendationEngine,
   type OpportunityScoringJobData,
@@ -33,7 +39,7 @@ function buildWebsiteInput(
   if (!analysis || analysis.status === "PENDING") {
     // Analysis unavailable: neutral input (adds no signals either way).
     return {
-      exists: true,
+      analysisAvailable: false,
       isDown: false,
       hasSsl: websiteUrl.startsWith("https"),
       isResponsive: true,
@@ -48,7 +54,7 @@ function buildWebsiteInput(
 
   if (analysis.status === "UNREACHABLE" || analysis.status === "FAILED") {
     return {
-      exists: true,
+      analysisAvailable: true,
       isDown: true,
       hasSsl: false,
       isResponsive: false,
@@ -62,7 +68,7 @@ function buildWebsiteInput(
   }
 
   return {
-    exists: true,
+    analysisAvailable: true,
     isDown: false,
     hasSsl: analysis.hasSsl ?? false,
     isResponsive: analysis.hasResponsiveSignals ?? false,
@@ -84,12 +90,28 @@ export async function processOpportunityScoring(
   job: Job<OpportunityScoringJobData>
 ): Promise<void> {
   const prisma = getPrisma();
-  const { companyId, organizationId, searchId } = job.data;
+  const { companyId, organizationId, searchId, runToken } = job.data;
+
+  if (searchId) {
+    const search = await prisma.search.findUnique({
+      where: { id: searchId },
+      select: { status: true }
+    });
+    if (search?.status === "CANCELLED") {
+      logger.info({ searchId, companyId }, "scoring: search cancelled, skipping");
+      return;
+    }
+  }
 
   const company = await prisma.company.findFirst({
     where: { id: companyId, organizationId },
     include: {
-      websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 }
+      websiteAnalyses: { orderBy: { createdAt: "desc" }, take: 1 },
+      externalMappings: {
+        orderBy: { firstSeenAt: "asc" },
+        select: { provider: true },
+        take: 1
+      }
     }
   });
 
@@ -100,6 +122,12 @@ export async function processOpportunityScoring(
 
   const latestAnalysis = company.websiteAnalyses[0] ?? null;
   const websiteInput = buildWebsiteInput(company.websiteUrl, latestAnalysis);
+
+  // Provider not returning a URL is UNKNOWN — never proof of absence.
+  // VERIFIED_ABSENT is reserved for a future active verification step.
+  const websitePresence = company.websiteUrl
+    ? WebsitePresence.PRESENT
+    : WebsitePresence.UNKNOWN;
 
   const scoringInput: ScoringInput = {
     business: {
@@ -113,13 +141,20 @@ export async function processOpportunityScoring(
       hasFullAddress: Boolean(company.addressLine && company.city),
       isNationalFranchise: false
     },
-    website: websiteInput
+    websitePresence,
+    website: websiteInput,
+    // The record must not be penalized for fields its source never offers
+    // (Geoapify/OSM has no ratings or review counts).
+    capabilities: capabilitiesForProvider(
+      company.externalMappings[0]?.provider ?? company.externalProvider
+    )
   };
 
   const scoring = opportunityScoringService.score(scoringInput);
 
   const recommendation = serviceRecommendationEngine.recommend({
     category: company.category,
+    subCategory: company.subCategory,
     niche: company.category,
     name: company.name,
     reviewsCount: company.reviewsCount,
@@ -133,7 +168,7 @@ export async function processOpportunityScoring(
   const summary =
     scoring.reasons.length > 0
       ? scoring.reasons.slice(0, 3).join(". ")
-      : recommendation.rationale;
+      : recommendation.reasons[0] ?? "Levantamento necessário";
 
   await prisma.opportunity.upsert({
     where: {
@@ -144,38 +179,67 @@ export async function processOpportunityScoring(
       companyId: company.id,
       score: scoring.score,
       priority: scoring.priority,
-      recommendedService: recommendation.service,
+      recommendedService: recommendation.primaryService,
       estimatedTicketMin: recommendation.estimatedTicketMin || null,
       estimatedTicketMax: recommendation.estimatedTicketMax || null,
       summary,
       reasonsJson: scoring.reasons,
       risksJson: scoring.risks,
+      scoreBreakdownJson: scoring.breakdown as unknown as Prisma.InputJsonValue,
+      scorePositivePoints: scoring.positivePoints,
+      scoreNegativePoints: scoring.negativePoints,
+      scoreConfidence: scoring.confidence,
+      scoreConfidenceReason: scoring.confidenceReason,
+      scoreMissingDataJson: scoring.missingInformation,
+      recommendationAlternativesJson: recommendation.alternatives,
+      recommendationConfidence: recommendation.confidence,
+      recommendationReasonsJson: recommendation.reasons,
+      recommendationMissingDataJson: recommendation.missingInformation,
       status: "NEW"
     },
     update: {
       score: scoring.score,
       priority: scoring.priority,
-      recommendedService: recommendation.service,
+      recommendedService: recommendation.primaryService,
       estimatedTicketMin: recommendation.estimatedTicketMin || null,
       estimatedTicketMax: recommendation.estimatedTicketMax || null,
       summary,
       reasonsJson: scoring.reasons,
-      risksJson: scoring.risks
+      risksJson: scoring.risks,
+      scoreBreakdownJson: scoring.breakdown as unknown as Prisma.InputJsonValue,
+      scorePositivePoints: scoring.positivePoints,
+      scoreNegativePoints: scoring.negativePoints,
+      scoreConfidence: scoring.confidence,
+      scoreConfidenceReason: scoring.confidenceReason,
+      scoreMissingDataJson: scoring.missingInformation,
+      recommendationAlternativesJson: recommendation.alternatives,
+      recommendationConfidence: recommendation.confidence,
+      recommendationReasonsJson: recommendation.reasons,
+      recommendationMissingDataJson: recommendation.missingInformation
       // status and favorite are user-owned after creation — never reset.
     }
   });
 
   if (searchId) {
-    const search = await prisma.search.update({
-      where: { id: searchId },
-      data: { processedCompanies: { increment: 1 } }
+    // Derive progress from persisted opportunities instead of a blind
+    // increment: the upsert above is idempotent, so a retried job cannot
+    // double-count and trigger finalization before all companies are done.
+    const processed = await prisma.opportunity.count({
+      where: {
+        organizationId,
+        company: { searches: { some: { searchId } } }
+      }
     });
 
-    if (
-      search.totalCompanies > 0 &&
-      search.processedCompanies >= search.totalCompanies
-    ) {
-      await enqueueFinalization({ searchId, organizationId });
+    const search = await prisma.search.update({
+      where: { id: searchId },
+      data: { processedCompanies: processed }
+    });
+
+    if (search.totalCompanies > 0 && processed >= search.totalCompanies) {
+      // Deduped by runToken-derived jobId — safe to call from every job
+      // that crosses the threshold.
+      await enqueueFinalization({ searchId, organizationId, runToken });
     }
   }
 }

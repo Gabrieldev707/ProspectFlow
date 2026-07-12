@@ -81,7 +81,13 @@ export class AuthService {
   async login(input: LoginInput): Promise<AuthResponseDTO> {
     const user = await this.prisma.user.findUnique({
       where: { email: input.email.toLowerCase() },
-      include: { memberships: { include: { organization: true } } }
+      include: {
+        memberships: {
+          include: { organization: true },
+          // Deterministic active org for multi-org users: oldest membership.
+          orderBy: { createdAt: "asc" }
+        }
+      }
     });
 
     if (!user) {
@@ -110,7 +116,7 @@ export class AuthService {
     const stored = await this.prisma.refreshToken.findUnique({
       where: { tokenHash },
       include: {
-        user: { include: { memberships: true } }
+        user: { include: { memberships: { orderBy: { createdAt: "asc" } } } }
       }
     });
 
@@ -118,11 +124,15 @@ export class AuthService {
       throw new UnauthorizedError("Sessão expirada, faça login novamente");
     }
 
-    // Rotate: revoke the used token before issuing a new one.
-    await this.prisma.refreshToken.update({
-      where: { id: stored.id },
+    // Rotate atomically: the conditional update guarantees a single winner
+    // when the same token is redeemed concurrently (stolen-token replay).
+    const revoked = await this.prisma.refreshToken.updateMany({
+      where: { id: stored.id, revokedAt: null },
       data: { revokedAt: new Date() }
     });
+    if (revoked.count === 0) {
+      throw new UnauthorizedError("Sessão expirada, faça login novamente");
+    }
 
     const membership = stored.user.memberships[0];
     if (!membership) {

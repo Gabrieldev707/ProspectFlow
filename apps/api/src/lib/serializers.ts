@@ -11,6 +11,7 @@ import {
 import {
   type AIAnalysisDTO,
   type ActivityType,
+  type ConfidenceLevel,
   type CRMActivityDTO,
   type CompanyDTO,
   type CreditTransactionDTO,
@@ -20,7 +21,9 @@ import {
   type OpportunityStatus,
   type RecommendedService,
   type SearchDTO,
+  type SearchDataSource,
   type SearchStatus,
+  type ScoreBreakdownItem,
   type UserDTO,
   type WebsiteAnalysisDTO,
   type WebsiteAnalysisStatus
@@ -28,6 +31,27 @@ import {
 
 function toStringArray(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
+}
+
+function toRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function toScoreBreakdown(value: unknown): ScoreBreakdownItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is ScoreBreakdownItem => {
+    if (typeof item !== "object" || item === null) return false;
+    const entry = item as Record<string, unknown>;
+    return (
+      typeof entry.code === "string" &&
+      typeof entry.label === "string" &&
+      typeof entry.category === "string" &&
+      typeof entry.value === "number" &&
+      typeof entry.reason === "string"
+    );
+  });
 }
 
 function toObjectionArray(value: unknown): { objection: string; answer: string }[] {
@@ -67,6 +91,12 @@ export function serializeSearch(search: Search): SearchDTO {
     status: search.status as SearchStatus,
     totalCompanies: search.totalCompanies,
     processedCompanies: search.processedCompanies,
+    dataSource: search.dataSource as SearchDataSource,
+    providerName: search.providerName,
+    isDemoData: search.isDemoData,
+    collectedAt: search.collectedAt ? search.collectedAt.toISOString() : null,
+    errorCode: search.errorCode,
+    errorMessage: search.errorMessage,
     createdAt: search.createdAt.toISOString(),
     updatedAt: search.updatedAt.toISOString()
   };
@@ -82,6 +112,7 @@ export function serializeCompany(company: Company): CompanyDTO {
     phone: company.phone,
     whatsapp: company.whatsapp,
     email: company.email,
+    cnpj: company.cnpj,
     websiteUrl: company.websiteUrl,
     instagramUrl: company.instagramUrl,
     facebookUrl: company.facebookUrl,
@@ -99,6 +130,12 @@ export function serializeCompany(company: Company): CompanyDTO {
     reviewsCount: company.reviewsCount,
     priceLevel: company.priceLevel,
     businessStatus: company.businessStatus,
+    websiteStatus: company.websiteStatus,
+    enrichmentStatus: company.enrichmentStatus,
+    enrichedAt: company.enrichedAt ? company.enrichedAt.toISOString() : null,
+    lastAnalyzedAt: company.lastAnalyzedAt
+      ? company.lastAnalyzedAt.toISOString()
+      : null,
     createdAt: company.createdAt.toISOString()
   };
 }
@@ -153,8 +190,29 @@ export function serializeOpportunity(
     summary: opportunity.summary,
     reasons: toStringArray(opportunity.reasonsJson),
     risks: toStringArray(opportunity.risksJson),
+    scoreBreakdown: toScoreBreakdown(opportunity.scoreBreakdownJson),
+    scorePositivePoints: opportunity.scorePositivePoints,
+    scoreNegativePoints: opportunity.scoreNegativePoints,
+    scoreConfidence: opportunity.scoreConfidence as ConfidenceLevel,
+    scoreConfidenceReason: opportunity.scoreConfidenceReason,
+    scoreMissingInformation: toStringArray(opportunity.scoreMissingDataJson),
+    recommendationAlternatives: toStringArray(
+      opportunity.recommendationAlternativesJson
+    ) as RecommendedService[],
+    recommendationConfidence: opportunity.recommendationConfidence as ConfidenceLevel,
+    recommendationReasons: toStringArray(opportunity.recommendationReasonsJson),
+    recommendationMissingInformation: toStringArray(
+      opportunity.recommendationMissingDataJson
+    ),
     status: opportunity.status as OpportunityStatus,
     favorite: opportunity.favorite,
+    lostReason: opportunity.lostReason,
+    lastActivityAt: opportunity.lastActivityAt
+      ? opportunity.lastActivityAt.toISOString()
+      : null,
+    lastContactAt: opportunity.lastContactAt
+      ? opportunity.lastContactAt.toISOString()
+      : null,
     createdAt: opportunity.createdAt.toISOString(),
     updatedAt: opportunity.updatedAt.toISOString(),
     company: serializeCompany(opportunity.company)
@@ -189,6 +247,7 @@ export function serializeActivity(
     type: activity.type as ActivityType,
     title: activity.title,
     description: activity.description,
+    metadata: toRecord(activity.metadataJson),
     scheduledAt: activity.scheduledAt ? activity.scheduledAt.toISOString() : null,
     completedAt: activity.completedAt ? activity.completedAt.toISOString() : null,
     createdAt: activity.createdAt.toISOString()

@@ -1,9 +1,21 @@
 import * as cheerio from "cheerio";
+import { Agent } from "undici";
 import {
+  type CompanyEvidenceCandidate,
   type WebsiteAnalysisResult,
   type WebsiteAnalyzer
 } from "@prospectflow/shared";
-import { UnsafeUrlError, assertPublicHost, sanitizeUrl } from "./url-security.js";
+import {
+  UnsafeUrlError,
+  assertPublicHost,
+  safeLookup,
+  sanitizeUrl
+} from "./url-security.js";
+import {
+  dedupeCandidates,
+  extractEvidenceFromHtml,
+  internalPageUrls
+} from "./extractors/index.js";
 
 export interface HttpWebsiteAnalyzerOptions {
   timeoutMs: number;
@@ -23,6 +35,33 @@ const OUTDATED_SIGNALS = [
   "<font ", "microsoft frontpage", "dreamweaver"
 ];
 
+const DIRECTORY_HOSTS = [
+  "doctoralia.com.br",
+  "facebook.com",
+  "guiamais.com.br",
+  "ifood.com.br",
+  "solutudo.com.br",
+  "telelistas.net"
+];
+
+function isDirectoryHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^www\./, "");
+  return DIRECTORY_HOSTS.some(
+    (blocked) => normalized === blocked || normalized.endsWith(`.${blocked}`)
+  );
+}
+
+export function isJsRenderRequired(html: string): boolean {
+  const $ = cheerio.load(html);
+  const visibleText = $("body").text().replace(/\s+/g, " ").trim();
+  return (
+    html.trim().length < 500 ||
+    /please enable javascript|javascript is required/i.test(visibleText) ||
+    (/<(div|main)[^>]+id=["'](root|app)["'][^>]*>\s*<\/\1>/i.test(html) &&
+      visibleText.length < 80)
+  );
+}
+
 /**
  * HTTP + HTML heuristics analyzer (spec section 8.4). SSRF-guarded:
  * every hop (initial URL and each redirect) is validated against
@@ -32,11 +71,20 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
   private readonly timeoutMs: number;
   private readonly maxResponseBytes: number;
   private readonly maxRedirects: number;
+  /**
+   * Agent with a validating DNS lookup: the same resolution used for the
+   * socket is checked against private ranges, so a rebinding host cannot
+   * pass assertPublicHost and then resolve to an internal IP at connect time.
+   */
+  private readonly dispatcher: Agent;
 
   constructor(options: HttpWebsiteAnalyzerOptions) {
     this.timeoutMs = options.timeoutMs;
     this.maxResponseBytes = options.maxResponseBytes;
     this.maxRedirects = options.maxRedirects ?? 3;
+    this.dispatcher = new Agent({
+      connect: { lookup: safeLookup as never }
+    });
   }
 
   async analyze(rawUrl: string): Promise<WebsiteAnalysisResult> {
@@ -72,6 +120,14 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       };
     }
 
+    if (isDirectoryHost(finalUrl.hostname)) {
+      void response.body?.cancel().catch(() => undefined);
+      return this.failedResult(
+        finalUrl.href,
+        "Redirecionamento para diretório ou marketplace não confiável"
+      );
+    }
+
     let html: string;
     try {
       html = await this.readBody(response);
@@ -79,7 +135,92 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       return this.unreachableResult(finalUrl.href, responseTimeMs);
     }
 
-    return this.analyzeHtml(finalUrl, response.status, responseTimeMs, html);
+    const result = this.analyzeHtml(finalUrl, response.status, responseTimeMs, html);
+
+    if (result.status === "JS_RENDER_REQUIRED") return result;
+
+    const [hasRobotsTxt, hasSitemap, internalCandidates] = await Promise.all([
+      this.probeResource(finalUrl, "/robots.txt"),
+      this.probeResource(finalUrl, "/sitemap.xml"),
+      this.probeInternalPages(finalUrl, html)
+    ]);
+
+    const evidenceCandidates = dedupeCandidates([
+      ...result.evidenceCandidates,
+      ...internalCandidates
+    ]);
+    const hasWhatsapp =
+      result.hasWhatsapp || evidenceCandidates.some((item) => item.field === "WHATSAPP");
+    const hasInstagramLink =
+      result.hasInstagramLink ||
+      evidenceCandidates.some((item) => item.field === "INSTAGRAM");
+
+    return {
+      ...result,
+      hasRobotsTxt,
+      hasSitemap,
+      hasWhatsapp,
+      hasInstagramLink,
+      evidenceCandidates
+    };
+  }
+
+  private async probeInternalPages(baseUrl: URL, html: string) {
+    const candidates: CompanyEvidenceCandidate[] = [];
+    for (const target of internalPageUrls(html, baseUrl, 2)) {
+      try {
+        const fetched = await this.fetchWithRedirects(target);
+        if (
+          !fetched.response.ok ||
+          fetched.finalUrl.hostname !== baseUrl.hostname ||
+          isDirectoryHost(fetched.finalUrl.hostname)
+        ) {
+          void fetched.response.body?.cancel().catch(() => undefined);
+          continue;
+        }
+        const internalHtml = await this.readBody(fetched.response);
+        candidates.push(
+          ...extractEvidenceFromHtml(internalHtml, fetched.finalUrl)
+        );
+      } catch {
+        // An optional internal page must never fail the home-page analysis.
+      }
+    }
+    return candidates;
+  }
+
+  /** HEAD request for auxiliary resources (robots.txt / sitemap.xml). */
+  private async probeResource(baseUrl: URL, path: string): Promise<boolean> {
+    try {
+      const target = new URL(path, baseUrl.origin);
+      await assertPublicHost(target);
+
+      const controller = new AbortController();
+      const timer = setTimeout(
+        () => controller.abort(),
+        Math.min(this.timeoutMs, 5000)
+      );
+      try {
+        // Node's fetch accepts undici's `dispatcher`; @types/node bundles an
+        // older undici-types, so the cast must go through unknown.
+        const response = await fetch(target, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: controller.signal,
+          dispatcher: this.dispatcher,
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (compatible; ProspectFlowBot/0.1; +https://prospectflow.dev)"
+          }
+        } as unknown as RequestInit);
+        void response.body?.cancel().catch(() => undefined);
+        return response.status >= 200 && response.status < 300;
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      return false;
+    }
   }
 
   private async fetchWithRedirects(
@@ -98,12 +239,13 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
         response = await fetch(currentUrl, {
           redirect: "manual",
           signal: controller.signal,
+          dispatcher: this.dispatcher,
           headers: {
             "User-Agent":
               "Mozilla/5.0 (compatible; ProspectFlowBot/0.1; +https://prospectflow.dev)",
             Accept: "text/html,application/xhtml+xml"
           }
-        });
+        } as unknown as RequestInit);
       } finally {
         clearTimeout(timer);
       }
@@ -131,15 +273,25 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     const chunks: Uint8Array[] = [];
     let total = 0;
 
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > this.maxResponseBytes) {
-        await reader.cancel();
-        break;
+    // The header timeout was cleared once the response arrived; a slow-drip
+    // body must not hang the queue, so reading gets its own deadline.
+    const timer = setTimeout(() => {
+      void reader.cancel().catch(() => undefined);
+    }, this.timeoutMs);
+
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > this.maxResponseBytes) {
+          await reader.cancel();
+          break;
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } finally {
+      clearTimeout(timer);
     }
 
     const merged = new Uint8Array(Math.min(total, this.maxResponseBytes));
@@ -160,6 +312,17 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     responseTimeMs: number,
     html: string
   ): WebsiteAnalysisResult {
+    if (isJsRenderRequired(html)) {
+      return {
+        ...emptyResult(url.href),
+        status: "JS_RENDER_REQUIRED",
+        httpStatus,
+        hasSsl: url.protocol === "https:",
+        responseTimeMs,
+        issues: ["Site requer renderização JavaScript para análise"]
+      };
+    }
+
     const $ = cheerio.load(html);
     const htmlLower = html.toLowerCase();
 
@@ -281,6 +444,8 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     if (htmlLower.includes("wix.com")) technologies.push("Wix");
     if (htmlLower.includes("shopify")) technologies.push("Shopify");
 
+    const evidenceCandidates = extractEvidenceFromHtml(html, url);
+
     return {
       url: url.href,
       status: "COMPLETED",
@@ -310,7 +475,8 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       conversionScore,
       technologyScore,
       issues,
-      technologies
+      technologies,
+      evidenceCandidates
     };
   }
 
@@ -366,6 +532,7 @@ function emptyResult(url: string): WebsiteAnalysisResult {
     conversionScore: 0,
     technologyScore: 0,
     issues: [],
-    technologies: []
+    technologies: [],
+    evidenceCandidates: []
   };
 }

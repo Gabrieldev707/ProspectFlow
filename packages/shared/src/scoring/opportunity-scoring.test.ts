@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BusinessStatus, OpportunityPriority } from "../enums.js";
+import { PROVIDER_CAPABILITIES } from "../constants.js";
+import {
+  BusinessStatus,
+  OpportunityPriority,
+  WebsitePresence
+} from "../enums.js";
 import {
   OpportunityScoringService,
   type ScoringBusinessInput,
@@ -7,6 +12,7 @@ import {
 } from "./opportunity-scoring.js";
 
 const service = new OpportunityScoringService();
+const geoapifyCapabilities = PROVIDER_CAPABILITIES.geoapify!;
 
 function business(overrides: Partial<ScoringBusinessInput> = {}): ScoringBusinessInput {
   return {
@@ -25,7 +31,7 @@ function business(overrides: Partial<ScoringBusinessInput> = {}): ScoringBusines
 
 function website(overrides: Partial<ScoringWebsiteInput> = {}): ScoringWebsiteInput {
   return {
-    exists: true,
+    analysisAvailable: true,
     isDown: false,
     hasSsl: true,
     isResponsive: true,
@@ -48,6 +54,7 @@ describe("OpportunityScoringService", () => {
         reviewsCount: 500,
         hasPhone: true
       }),
+      websitePresence: WebsitePresence.UNKNOWN,
       website: null
     });
 
@@ -55,7 +62,7 @@ describe("OpportunityScoringService", () => {
     expect(result.priority).toBe(OpportunityPriority.LOW);
   });
 
-  it("exemplo central da spec: sem site, nota 4.8, 320 avaliações, Instagram e telefone atinge ~90", () => {
+  it("exemplo central da spec com AUSÊNCIA VERIFICADA atinge ~85-90", () => {
     const result = service.score({
       business: business({
         rating: 4.8,
@@ -64,36 +71,181 @@ describe("OpportunityScoringService", () => {
         hasInstagram: true,
         hasFullAddress: true
       }),
+      websitePresence: WebsitePresence.VERIFIED_ABSENT,
       website: null
     });
 
-    // 30 (sem site) + 8 + 8 + 5 + 3 + 4 + 2 + 25 (bônus validação) = 85
+    // 30 (ausência verificada) + 8 + 8 + 5 + 3 + 4 + 2 + 25 (bônus) = 85
     expect(result.score).toBeGreaterThanOrEqual(80);
     expect(result.score).toBeLessThanOrEqual(95);
     expect(result.priority).toBe(OpportunityPriority.VERY_HIGH);
-    expect(result.reasons).toContain("Empresa sem site");
+    expect(result.reasons).toContain("Empresa sem site (ausência verificada)");
   });
 
-  it("site moderno e forte reduz o score em 25 pontos", () => {
-    const base = {
-      business: business({ rating: 4.8, reviewsCount: 200, hasPhone: true }),
+  it("URL ausente no provider é UNKNOWN: +12 e nunca os +30 completos", () => {
+    const unknown = service.score({
+      business: business({
+        rating: 4.8,
+        reviewsCount: 320,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.UNKNOWN,
+      website: null
+    });
+
+    const verified = service.score({
+      business: business({
+        rating: 4.8,
+        reviewsCount: 320,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.VERIFIED_ABSENT,
+      website: null
+    });
+
+    const unknownSignal = unknown.breakdown.find(
+      (item) => item.code === "DIGITAL_WEBSITE_UNKNOWN"
+    );
+    expect(unknownSignal?.value).toBe(12);
+    expect(
+      unknown.breakdown.some((item) => item.code === "DIGITAL_NO_WEBSITE_VERIFIED")
+    ).toBe(false);
+    // Bônus de validação: +25 só com ausência verificada; UNKNOWN recebe +8.
+    expect(
+      unknown.breakdown.find(
+        (item) => item.code === "BUSINESS_VALIDATED_PRESENCE_UNKNOWN"
+      )?.value
+    ).toBe(8);
+    expect(verified.score - unknown.score).toBe(30 - 12 + 25 - 8);
+    expect(unknown.missingInformation).toContain("presença digital");
+  });
+
+  it("site confirmado (PRESENT) não recebe nenhum bônus de ausência", () => {
+    const result = service.score({
+      business: business({ rating: 4.9, reviewsCount: 400, hasPhone: true }),
+      websitePresence: WebsitePresence.PRESENT,
       website: website({ seoScore: 30 })
-    };
-    const strong = {
-      business: business({ rating: 4.8, reviewsCount: 200, hasPhone: true }),
+    });
+
+    expect(
+      result.breakdown.some((item) =>
+        [
+          "DIGITAL_NO_WEBSITE_VERIFIED",
+          "DIGITAL_WEBSITE_UNKNOWN",
+          "BUSINESS_VALIDATED_WITHOUT_WEBSITE",
+          "BUSINESS_VALIDATED_PRESENCE_UNKNOWN"
+        ].includes(item.code)
+      )
+    ).toBe(false);
+  });
+
+  it("scoring sem rating (Geoapify) não penaliza e usa validação por proxy", () => {
+    const result = service.score({
+      business: business({
+        rating: null,
+        reviewsCount: null,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.UNKNOWN,
+      website: null,
+      capabilities: geoapifyCapabilities
+    });
+
+    // Nenhuma penalidade por falta de nota/avaliações.
+    expect(result.risks).toHaveLength(0);
+    // Proxy (telefone + endereço + Instagram) valida o negócio → bônus reduzido.
+    expect(
+      result.breakdown.find(
+        (item) => item.code === "BUSINESS_VALIDATED_PRESENCE_UNKNOWN"
+      )?.value
+    ).toBe(8);
+    // Rating e avaliações continuam listados como informação ausente.
+    expect(result.missingInformation).toContain("nota");
+    expect(result.missingInformation).toContain("quantidade de avaliações");
+  });
+
+  it("capabilities: campos que o provider não oferece não derrubam a confiança", () => {
+    const input = {
+      business: business({
+        rating: null,
+        reviewsCount: null,
+        businessStatus: null,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.PRESENT,
       website: website()
     };
 
-    const weakResult = service.score(base);
-    const strongResult = service.score(strong);
+    const asGoogle = service.score(input); // provider PODERIA ter fornecido
+    const asGeoapify = service.score({ ...input, capabilities: geoapifyCapabilities });
 
-    expect(strongResult.score).toBeLessThan(weakResult.score);
-    expect(strongResult.risks).toContain("Site moderno e bem estruturado");
+    // Mesmos dados: com Geoapify (não oferece nota/avaliações/status), esses
+    // três itens não contam para a confiança; com Google, contam.
+    expect(asGeoapify.confidence).toBe("HIGH");
+    expect(asGoogle.confidence).toBe("MEDIUM");
+    // Mas a lista exibida é a mesma — informação ausente continua ausente.
+    expect(asGeoapify.missingInformation).toEqual(asGoogle.missingInformation);
+  });
+
+  it("com validação por reputação, o bônus completo exige ausência verificada", () => {
+    const result = service.score({
+      business: business({ rating: 4.8, reviewsCount: 150, hasPhone: true }),
+      websitePresence: WebsitePresence.VERIFIED_ABSENT,
+      website: null
+    });
+    expect(
+      result.breakdown.find(
+        (item) => item.code === "BUSINESS_VALIDATED_WITHOUT_WEBSITE"
+      )?.value
+    ).toBe(25);
+  });
+
+  it("proxy de validação NÃO se aplica quando o provider oferece ratings", () => {
+    // Google com nota fraca: telefone+endereço+instagram não substituem reputação.
+    const result = service.score({
+      business: business({
+        rating: 3.1,
+        reviewsCount: 12,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.VERIFIED_ABSENT,
+      website: null
+    });
+    expect(
+      result.breakdown.some((item) => item.code.startsWith("BUSINESS_VALIDATED"))
+    ).toBe(false);
+  });
+
+  it("site moderno e forte reduz o score em 25 pontos", () => {
+    const weak = service.score({
+      business: business({ rating: 4.8, reviewsCount: 200, hasPhone: true }),
+      websitePresence: WebsitePresence.PRESENT,
+      website: website({ seoScore: 30 })
+    });
+    const strong = service.score({
+      business: business({ rating: 4.8, reviewsCount: 200, hasPhone: true }),
+      websitePresence: WebsitePresence.PRESENT,
+      website: website()
+    });
+
+    expect(strong.score).toBeLessThan(weak.score);
+    expect(strong.risks).toContain("Site moderno e bem estruturado");
   });
 
   it("site fora do ar soma 25 pontos e ignora sinais internos do site", () => {
     const result = service.score({
       business: business({ hasPhone: true }),
+      websitePresence: WebsitePresence.PRESENT,
       website: website({ isDown: true })
     });
 
@@ -104,6 +256,7 @@ describe("OpportunityScoringService", () => {
   it("site sem SSL, não responsivo e antigo acumula os pesos da spec", () => {
     const result = service.score({
       business: business({ hasPhone: true }),
+      websitePresence: WebsitePresence.PRESENT,
       website: website({
         hasSsl: false,
         isResponsive: false,
@@ -129,6 +282,7 @@ describe("OpportunityScoringService", () => {
   it("empresa sem nenhum contato recebe penalidade", () => {
     const result = service.score({
       business: business({ rating: 4.0, reviewsCount: 50 }),
+      websitePresence: WebsitePresence.UNKNOWN,
       website: null
     });
 
@@ -136,8 +290,6 @@ describe("OpportunityScoringService", () => {
   });
 
   it("franquia nacional com site corporativo perde 15 pontos", () => {
-    // Site mediano (sem bônus e sem penalidade de "moderno e forte") para
-    // que a diferença não seja mascarada pelo clamp em 0.
     const strongBusiness = {
       rating: 4.8,
       reviewsCount: 600,
@@ -148,10 +300,12 @@ describe("OpportunityScoringService", () => {
     };
     const withFranchise = service.score({
       business: business({ ...strongBusiness, isNationalFranchise: true }),
+      websitePresence: WebsitePresence.PRESENT,
       website: website({ seoScore: 50, performanceScore: 50 })
     });
     const without = service.score({
       business: business(strongBusiness),
+      websitePresence: WebsitePresence.PRESENT,
       website: website({ seoScore: 50, performanceScore: 50 })
     });
 
@@ -181,10 +335,59 @@ describe("OpportunityScoringService", () => {
         hasEmail: true,
         hasFullAddress: true
       }),
+      websitePresence: WebsitePresence.VERIFIED_ABSENT,
       website: null
     });
 
     expect(maxed.score).toBeLessThanOrEqual(100);
     expect(maxed.score).toBeGreaterThanOrEqual(0);
+  });
+
+  it("expõe composição rastreável com código, categoria e valor", () => {
+    const result = service.score({
+      business: business({ rating: 4.8, reviewsCount: 150, hasPhone: true }),
+      websitePresence: WebsitePresence.UNKNOWN,
+      website: null
+    });
+
+    expect(result.breakdown).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: "DIGITAL_WEBSITE_UNKNOWN",
+          category: "DIGITAL",
+          value: 12
+        }),
+        expect.objectContaining({
+          code: "REPUTATION_HIGH_RATING",
+          category: "REPUTATION",
+          value: 8
+        })
+      ])
+    );
+    expect(result.positivePoints).toBeGreaterThan(0);
+    expect(result.negativePoints).toBeLessThanOrEqual(0);
+  });
+
+  it("reduz a confiança quando faltam dados ou análise do site", () => {
+    const low = service.score({
+      business: business(),
+      websitePresence: WebsitePresence.PRESENT,
+      website: website({ analysisAvailable: false })
+    });
+    const high = service.score({
+      business: business({
+        rating: 4.9,
+        reviewsCount: 200,
+        hasPhone: true,
+        hasInstagram: true,
+        hasFullAddress: true
+      }),
+      websitePresence: WebsitePresence.PRESENT,
+      website: website()
+    });
+
+    expect(low.confidence).toBe("LOW");
+    expect(low.missingInformation).toContain("análise do site");
+    expect(high.confidence).toBe("HIGH");
   });
 });

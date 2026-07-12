@@ -21,6 +21,7 @@ import {
 } from "@prospectflow/shared";
 import { InsufficientCreditsError, NotFoundError } from "../../lib/errors.js";
 import { serializeAIAnalysis } from "../../lib/serializers.js";
+import { opportunityStatusTransitionService } from "../opportunity/opportunity-status-transition.service.js";
 
 function toStringArray(value: unknown): string[] {
   return Array.isArray(value)
@@ -53,6 +54,7 @@ export class AIAnalysisService {
 
   async generateDiagnosis(
     organizationId: string,
+    userId: string,
     opportunityId: string
   ): Promise<AIAnalysisDTO> {
     const { opportunity, company, websiteAnalysis } = await this.loadContext(
@@ -67,42 +69,53 @@ export class AIAnalysisService {
       opportunityId
     );
 
-    const result = await this.getProvider().generateCompanyAnalysis({
-      company: this.buildCompanyContext(company),
-      opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis)
-    });
+    return this.refundOnFailure(
+      organizationId,
+      CREDIT_COSTS.AI_DIAGNOSIS,
+      `Diagnóstico com IA: ${company.name}`,
+      opportunityId,
+      async () => {
+        const result = await this.getProvider().generateCompanyAnalysis({
+          company: this.buildCompanyContext(company),
+          opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis)
+        });
 
-    const record = await this.prisma.aIAnalysis.create({
-      data: {
-        companyId: company.id,
-        opportunityId: opportunity.id,
-        provider: result.provider,
-        model: result.model,
-        companySummary: result.data.companySummary,
-        commercialDiagnosis: result.data.commercialDiagnosis,
-        recommendedApproach: result.data.recommendedApproach,
-        salesArgumentsJson: result.data.salesArguments,
-        objectionsJson: result.data.objections,
-        proposalSummary: result.data.proposalSummary,
-        tokensInput: result.usage.tokensInput,
-        tokensOutput: result.usage.tokensOutput,
-        costEstimate: result.usage.costEstimate
+        const record = await this.prisma.aIAnalysis.create({
+          data: {
+            companyId: company.id,
+            opportunityId: opportunity.id,
+            provider: result.provider,
+            model: result.model,
+            companySummary: result.data.companySummary,
+            commercialDiagnosis: result.data.commercialDiagnosis,
+            recommendedApproach: result.data.recommendedApproach,
+            salesArgumentsJson: result.data.salesArguments,
+            objectionsJson: result.data.objections,
+            proposalSummary: result.data.proposalSummary,
+            tokensInput: result.usage.tokensInput,
+            tokensOutput: result.usage.tokensOutput,
+            costEstimate: result.usage.costEstimate
+          }
+        });
+
+        // A diagnosis moves the opportunity forward in the funnel automatically.
+        if (opportunity.status === "NEW") {
+          await opportunityStatusTransitionService.transition(
+            organizationId,
+            opportunity.id,
+            userId,
+            { to: "REVIEWED", confirmed: false }
+          );
+        }
+
+        return serializeAIAnalysis(record);
       }
-    });
-
-    // A diagnosis moves the opportunity forward in the funnel automatically.
-    if (opportunity.status === "NEW") {
-      await this.prisma.opportunity.update({
-        where: { id: opportunity.id },
-        data: { status: "REVIEWED" }
-      });
-    }
-
-    return serializeAIAnalysis(record);
+    );
   }
 
   async generateMessage(
     organizationId: string,
+    userId: string,
     opportunityId: string,
     channel: MessageChannel,
     tone: MessageTone
@@ -119,40 +132,52 @@ export class AIAnalysisService {
       opportunityId
     );
 
-    const sender = await this.prisma.user.findFirst({
-      where: { memberships: { some: { organizationId } } },
-      select: { name: true }
-    });
+    return this.refundOnFailure(
+      organizationId,
+      CREDIT_COSTS.AI_MESSAGE,
+      `Mensagem com IA: ${company.name}`,
+      opportunityId,
+      async () => {
+        // The message is signed by whoever asked for it, not by an
+        // arbitrary member of the organization.
+        const sender = await this.prisma.user.findUnique({
+          where: { id: userId },
+          select: { name: true }
+        });
 
-    const result = await this.getProvider().generateOutreachMessage({
-      company: this.buildCompanyContext(company),
-      opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis),
-      channel,
-      tone,
-      senderName: sender?.name ?? null
-    });
+        const result = await this.getProvider().generateOutreachMessage({
+          company: this.buildCompanyContext(company),
+          opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis),
+          channel,
+          tone,
+          senderName: sender?.name ?? null
+        });
 
-    await this.prisma.aIAnalysis.create({
-      data: {
-        companyId: company.id,
-        opportunityId: opportunity.id,
-        provider: result.provider,
-        model: result.model,
-        generatedMessage: result.data.message,
-        tokensInput: result.usage.tokensInput,
-        tokensOutput: result.usage.tokensOutput,
-        costEstimate: result.usage.costEstimate
+        await this.prisma.aIAnalysis.create({
+          data: {
+            companyId: company.id,
+            opportunityId: opportunity.id,
+            provider: result.provider,
+            model: result.model,
+            generatedMessage: result.data.message,
+            tokensInput: result.usage.tokensInput,
+            tokensOutput: result.usage.tokensOutput,
+            costEstimate: result.usage.costEstimate
+          }
+        });
+
+        if (opportunity.status === "NEW" || opportunity.status === "REVIEWED") {
+          await opportunityStatusTransitionService.transition(
+            organizationId,
+            opportunity.id,
+            userId,
+            { to: "CONTACT_READY", confirmed: false }
+          );
+        }
+
+        return result.data;
       }
-    });
-
-    if (opportunity.status === "NEW" || opportunity.status === "REVIEWED") {
-      await this.prisma.opportunity.update({
-        where: { id: opportunity.id },
-        data: { status: "CONTACT_READY" }
-      });
-    }
-
-    return result.data;
+    );
   }
 
   async generateFollowUp(
@@ -172,33 +197,41 @@ export class AIAnalysisService {
       opportunityId
     );
 
-    const lastMessage = await this.prisma.aIAnalysis.findFirst({
-      where: { opportunityId, generatedMessage: { not: null } },
-      orderBy: { createdAt: "desc" },
-      select: { generatedMessage: true }
-    });
+    return this.refundOnFailure(
+      organizationId,
+      CREDIT_COSTS.AI_FOLLOW_UP,
+      `Follow-up com IA: ${company.name}`,
+      opportunityId,
+      async () => {
+        const lastMessage = await this.prisma.aIAnalysis.findFirst({
+          where: { opportunityId, generatedMessage: { not: null } },
+          orderBy: { createdAt: "desc" },
+          select: { generatedMessage: true }
+        });
 
-    const result = await this.getProvider().generateFollowUp({
-      company: this.buildCompanyContext(company),
-      opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis),
-      channel,
-      previousMessage: lastMessage?.generatedMessage ?? null
-    });
+        const result = await this.getProvider().generateFollowUp({
+          company: this.buildCompanyContext(company),
+          opportunity: this.buildOpportunityContext(opportunity, websiteAnalysis),
+          channel,
+          previousMessage: lastMessage?.generatedMessage ?? null
+        });
 
-    await this.prisma.aIAnalysis.create({
-      data: {
-        companyId: company.id,
-        opportunityId: opportunity.id,
-        provider: result.provider,
-        model: result.model,
-        generatedFollowUp: result.data.message,
-        tokensInput: result.usage.tokensInput,
-        tokensOutput: result.usage.tokensOutput,
-        costEstimate: result.usage.costEstimate
+        await this.prisma.aIAnalysis.create({
+          data: {
+            companyId: company.id,
+            opportunityId: opportunity.id,
+            provider: result.provider,
+            model: result.model,
+            generatedFollowUp: result.data.message,
+            tokensInput: result.usage.tokensInput,
+            tokensOutput: result.usage.tokensOutput,
+            costEstimate: result.usage.costEstimate
+          }
+        });
+
+        return result.data;
       }
-    });
-
-    return result.data;
+    );
   }
 
   private async loadContext(organizationId: string, opportunityId: string) {
@@ -222,6 +255,34 @@ export class AIAnalysisService {
       company: opportunity.company,
       websiteAnalysis: opportunity.company.websiteAnalyses[0] ?? null
     };
+  }
+
+  /**
+   * Credits are debited BEFORE the provider call (no free generations),
+   * so any failure after the debit must give the credits back.
+   */
+  private async refundOnFailure<T>(
+    organizationId: string,
+    amount: number,
+    description: string,
+    opportunityId: string,
+    work: () => Promise<T>
+  ): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      await new CreditService(this.prisma)
+        .add({
+          organizationId,
+          amount,
+          description: `Estorno — ${description}`,
+          type: "REFUND",
+          referenceType: "OPPORTUNITY",
+          referenceId: opportunityId
+        })
+        .catch(() => undefined);
+      throw error;
+    }
   }
 
   private async consumeCredits(

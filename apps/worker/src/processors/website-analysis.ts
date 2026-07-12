@@ -1,18 +1,27 @@
 import { type Job } from "bullmq";
 import {
   CreditService,
+  EvidenceEngineService,
   InsufficientCreditsDbError,
   getPrisma
 } from "@prospectflow/database";
 import { loadEnv } from "@prospectflow/config";
 import {
   CREDIT_COSTS,
+  ConfidenceLevel,
+  EvidenceField,
+  EvidenceSource,
+  EvidenceStatus,
+  ExtractionMethod,
   type WebsiteAnalysisJobData,
   type WebsiteAnalysisResult
 } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
+import { getRedisConnection } from "../lib/redis.js";
+import { SerperBudgetGuard } from "../providers/fallback/serper-budget.js";
+import { SerperSearchProvider } from "../providers/fallback/serper-provider.js";
 import { HttpWebsiteAnalyzer } from "../providers/website/website-analyzer.js";
-import { enqueueScoring } from "../queues.js";
+import { enqueueScoring, enqueueWebsiteAnalysis } from "../queues.js";
 
 let analyzer: HttpWebsiteAnalyzer | null = null;
 
@@ -29,14 +38,19 @@ function getAnalyzer(): HttpWebsiteAnalyzer {
 
 /**
  * Stage 3: analyze the company website (1 credit when a site exists).
- * Companies without a website get a NO_WEBSITE record — that absence is
- * itself the strongest opportunity signal.
+ * A provider omitting a website is UNKNOWN, never proof that none exists.
  */
 export async function processWebsiteAnalysis(
   job: Job<WebsiteAnalysisJobData>
 ): Promise<void> {
   const prisma = getPrisma();
-  const { companyId, organizationId, searchId } = job.data;
+  const {
+    companyId,
+    organizationId,
+    searchId,
+    runToken,
+    fallbackAttempted
+  } = job.data;
 
   if (searchId) {
     const search = await prisma.search.findUnique({
@@ -58,34 +72,142 @@ export async function processWebsiteAnalysis(
   }
 
   if (!company.websiteUrl) {
-    await prisma.websiteAnalysis.create({
-      data: {
-        companyId: company.id,
-        url: null,
-        status: "NO_WEBSITE",
-        analyzedAt: new Date()
+    const env = loadEnv();
+    let fallbackPerformed = Boolean(fallbackAttempted);
+
+    if (!fallbackAttempted && env.SERPER_API_KEY) {
+      try {
+        const budget = new SerperBudgetGuard(getRedisConnection());
+        if (await budget.reserve(company.id, 2)) {
+          fallbackPerformed = true;
+          const provider = new SerperSearchProvider({
+            apiKey: env.SERPER_API_KEY,
+            timeoutMs: env.SERPER_REQUEST_TIMEOUT_MS
+          });
+          const matches = await provider.search({
+            name: company.name,
+            city: company.city ?? "",
+            state: company.state,
+            district: company.district,
+            phone: company.phone,
+            maxQueries: 2
+          });
+          const evidenceEngine = new EvidenceEngineService(prisma);
+
+          for (const match of matches) {
+            const initialStatus =
+              match.status === "REVIEW_REQUIRED"
+                ? EvidenceStatus.REVIEW_REQUIRED
+                : match.status === "REJECTED"
+                  ? EvidenceStatus.REJECTED
+                  : EvidenceStatus.CANDIDATE;
+            await evidenceEngine.registerEvidence({
+              organizationId,
+              companyId,
+              searchId,
+              runId: runToken,
+              initialStatus,
+              candidate: {
+                field: EvidenceField.WEBSITE,
+                value: match.candidateUrl,
+                normalizedValue: match.normalizedDomain,
+                source: EvidenceSource.SERPER,
+                sourceUrl: match.candidateUrl,
+                extractionMethod: ExtractionMethod.SEARCH_RESULT,
+                confidence:
+                  match.status === "ACCEPTED"
+                    ? ConfidenceLevel.HIGH
+                    : match.status === "REVIEW_REQUIRED"
+                      ? ConfidenceLevel.MEDIUM
+                      : ConfidenceLevel.LOW,
+                matchScore: match.matchScore
+              }
+            });
+          }
+
+          const refreshed = await prisma.company.findUnique({
+            where: { id: company.id },
+            select: { websiteUrl: true }
+          });
+          if (refreshed?.websiteUrl) {
+            await enqueueWebsiteAnalysis({
+              companyId,
+              organizationId,
+              searchId,
+              runToken,
+              fallbackAttempted: true
+            });
+            return;
+          }
+        } else {
+          fallbackPerformed = true;
+          logger.info({ companyId }, "website: Serper budget already consumed");
+        }
+      } catch (error) {
+        logger.warn(
+          { err: error, companyId },
+          "website: Serper fallback failed, preserving UNKNOWN status"
+        );
+        fallbackPerformed = false;
       }
-    });
-    await enqueueScoring({ companyId, organizationId, searchId });
+    }
+
+    const analyzedAt = new Date();
+    await prisma.$transaction([
+      prisma.websiteAnalysis.create({
+        data: {
+          companyId: company.id,
+          url: null,
+          status: "PENDING",
+          analyzedAt
+        }
+      }),
+      prisma.company.update({
+        where: { id: company.id },
+        data: {
+          lastAnalyzedAt: analyzedAt,
+          websiteStatus: fallbackPerformed ? "NOT_FOUND_AFTER_SEARCH" : "UNKNOWN",
+          enrichmentStatus: fallbackPerformed ? "COMPLETE" : "PARTIAL"
+        }
+      })
+    ]);
+    await enqueueScoring({ companyId, organizationId, searchId, runToken });
     return;
   }
 
+  const credits = new CreditService(prisma);
   let analyzed = false;
+  let charged = false;
   try {
-    await new CreditService(prisma).consume({
+    await credits.consume({
       organizationId,
       amount: CREDIT_COSTS.WEBSITE_ANALYSIS,
       description: `Análise de site: ${company.name}`,
       referenceType: "COMPANY",
-      referenceId: company.id
+      referenceId: company.id,
+      idempotencyKey: runToken ? `website_${company.id}_${runToken}` : undefined
     });
+    charged = true;
 
     const result: WebsiteAnalysisResult = await getAnalyzer().analyze(
       company.websiteUrl
     );
 
-    await prisma.websiteAnalysis.create({
-      data: {
+    const evidenceEngine = new EvidenceEngineService(prisma);
+    for (const candidate of result.evidenceCandidates) {
+      await evidenceEngine.registerEvidence({
+        organizationId,
+        companyId,
+        searchId,
+        runId: runToken,
+        candidate
+      });
+    }
+
+    const analyzedAt = new Date();
+    await prisma.$transaction([
+      prisma.websiteAnalysis.create({
+        data: {
         companyId: company.id,
         url: result.url,
         status: result.status,
@@ -116,9 +238,23 @@ export async function processWebsiteAnalysis(
         technologyScore: result.technologyScore,
         issuesJson: result.issues,
         technologiesJson: result.technologies,
-        analyzedAt: new Date()
-      }
-    });
+          analyzedAt
+        }
+      }),
+      prisma.company.update({
+        where: { id: company.id },
+        data: {
+          lastAnalyzedAt: analyzedAt,
+          websiteStatus:
+            result.status === "COMPLETED"
+              ? "FOUND"
+              : result.status === "JS_RENDER_REQUIRED"
+                ? "JS_RENDER_REQUIRED"
+                : "INACCESSIBLE",
+          enrichmentStatus: "COMPLETE"
+        }
+      })
+    ]);
     analyzed = true;
   } catch (error) {
     if (error instanceof InsufficientCreditsDbError) {
@@ -128,6 +264,18 @@ export async function processWebsiteAnalysis(
       );
     } else {
       logger.error({ err: error, companyId }, "website analysis failed, continuing");
+      if (charged) {
+        await credits
+          .add({
+            organizationId,
+            amount: CREDIT_COSTS.WEBSITE_ANALYSIS,
+            description: `Estorno — análise de site falhou: ${company.name}`,
+            type: "REFUND",
+            referenceType: "COMPANY",
+            referenceId: company.id
+          })
+          .catch(() => undefined);
+      }
     }
   }
 
@@ -141,7 +289,11 @@ export async function processWebsiteAnalysis(
         analyzedAt: null
       }
     });
+    await prisma.company.updateMany({
+      where: { id: companyId, organizationId },
+      data: { enrichmentStatus: "PARTIAL" }
+    });
   }
 
-  await enqueueScoring({ companyId, organizationId, searchId });
+  await enqueueScoring({ companyId, organizationId, searchId, runToken });
 }

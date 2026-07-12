@@ -22,6 +22,58 @@ export const OpportunityPriority = {
 export type OpportunityPriority =
   (typeof OpportunityPriority)[keyof typeof OpportunityPriority];
 
+export const ConfidenceLevel = {
+  LOW: "LOW",
+  MEDIUM: "MEDIUM",
+  HIGH: "HIGH"
+} as const;
+export type ConfidenceLevel =
+  (typeof ConfidenceLevel)[keyof typeof ConfidenceLevel];
+
+export const EvidenceField = {
+  WEBSITE: "WEBSITE",
+  PHONE: "PHONE",
+  WHATSAPP: "WHATSAPP",
+  EMAIL: "EMAIL",
+  INSTAGRAM: "INSTAGRAM",
+  CNPJ: "CNPJ",
+  ADDRESS: "ADDRESS",
+  BUSINESS_NAME: "BUSINESS_NAME"
+} as const;
+export type EvidenceField = (typeof EvidenceField)[keyof typeof EvidenceField];
+
+export const EvidenceSource = {
+  GEOAPIFY: "GEOAPIFY",
+  GOOGLE_PLACES: "GOOGLE_PLACES",
+  COMPANY_WEBSITE: "COMPANY_WEBSITE",
+  SERPER: "SERPER",
+  CNPJ_REGISTRY: "CNPJ_REGISTRY",
+  MANUAL: "MANUAL"
+} as const;
+export type EvidenceSource =
+  (typeof EvidenceSource)[keyof typeof EvidenceSource];
+
+export const ExtractionMethod = {
+  API: "API",
+  JSON_LD: "JSON_LD",
+  HTML_LINK: "HTML_LINK",
+  VISIBLE_TEXT: "VISIBLE_TEXT",
+  SEARCH_RESULT: "SEARCH_RESULT",
+  MANUAL_INPUT: "MANUAL_INPUT"
+} as const;
+export type ExtractionMethod =
+  (typeof ExtractionMethod)[keyof typeof ExtractionMethod];
+
+export const EvidenceStatus = {
+  CANDIDATE: "CANDIDATE",
+  ACCEPTED: "ACCEPTED",
+  REJECTED: "REJECTED",
+  REVIEW_REQUIRED: "REVIEW_REQUIRED",
+  SUPERSEDED: "SUPERSEDED"
+} as const;
+export type EvidenceStatus =
+  (typeof EvidenceStatus)[keyof typeof EvidenceStatus];
+
 export const RecommendedService = {
   LANDING_PAGE: "LANDING_PAGE",
   INSTITUTIONAL_WEBSITE: "INSTITUTIONAL_WEBSITE",
@@ -105,10 +157,51 @@ export const WebsiteAnalysisStatus = {
   COMPLETED: "COMPLETED",
   UNREACHABLE: "UNREACHABLE",
   FAILED: "FAILED",
-  NO_WEBSITE: "NO_WEBSITE"
+  NO_WEBSITE: "NO_WEBSITE",
+  JS_RENDER_REQUIRED: "JS_RENDER_REQUIRED"
 } as const;
 export type WebsiteAnalysisStatus =
   (typeof WebsiteAnalysisStatus)[keyof typeof WebsiteAnalysisStatus];
+
+export const SearchDataSource = {
+  GOOGLE_PLACES: "GOOGLE_PLACES",
+  GEOAPIFY: "GEOAPIFY",
+  MOCK: "MOCK",
+  IMPORTED: "IMPORTED"
+} as const;
+export type SearchDataSource = (typeof SearchDataSource)[keyof typeof SearchDataSource];
+
+/**
+ * Explicit website knowledge states. A provider not returning a URL is
+ * NEVER proof that the business has no website — that is UNKNOWN.
+ * VERIFIED_ABSENT is reserved for a dedicated verification step that
+ * actively searches for a site and finds no reliable result.
+ */
+export const WebsitePresence = {
+  PRESENT: "PRESENT",
+  UNKNOWN: "UNKNOWN",
+  VERIFIED_ABSENT: "VERIFIED_ABSENT"
+} as const;
+export type WebsitePresence = (typeof WebsitePresence)[keyof typeof WebsitePresence];
+
+export const WebsiteStatus = {
+  FOUND: "FOUND",
+  UNKNOWN: "UNKNOWN",
+  NOT_FOUND_AFTER_SEARCH: "NOT_FOUND_AFTER_SEARCH",
+  INACCESSIBLE: "INACCESSIBLE",
+  JS_RENDER_REQUIRED: "JS_RENDER_REQUIRED"
+} as const;
+export type WebsiteStatus = (typeof WebsiteStatus)[keyof typeof WebsiteStatus];
+
+export const EnrichmentStatus = {
+  PENDING: "PENDING",
+  PARTIAL: "PARTIAL",
+  COMPLETE: "COMPLETE",
+  REVIEW_REQUIRED: "REVIEW_REQUIRED",
+  FAILED: "FAILED"
+} as const;
+export type EnrichmentStatus =
+  (typeof EnrichmentStatus)[keyof typeof EnrichmentStatus];
 
 export const BusinessStatus = {
   OPERATIONAL: "OPERATIONAL",
@@ -116,6 +209,30 @@ export const BusinessStatus = {
   CLOSED_PERMANENTLY: "CLOSED_PERMANENTLY"
 } as const;
 export type BusinessStatus = (typeof BusinessStatus)[keyof typeof BusinessStatus];
+
+export const ProposalStatus = {
+  DRAFT: "DRAFT",
+  READY: "READY",
+  SENT: "SENT",
+  VIEWED: "VIEWED",
+  NEGOTIATING: "NEGOTIATING",
+  ACCEPTED: "ACCEPTED",
+  REJECTED: "REJECTED",
+  EXPIRED: "EXPIRED",
+  CANCELLED: "CANCELLED"
+} as const;
+export type ProposalStatus = (typeof ProposalStatus)[keyof typeof ProposalStatus];
+
+export const ProposalItemType = {
+  SERVICE: "SERVICE",
+  OPTIONAL: "OPTIONAL",
+  MAINTENANCE: "MAINTENANCE",
+  HOSTING: "HOSTING",
+  DOMAIN: "DOMAIN",
+  DISCOUNT: "DISCOUNT",
+  OTHER: "OTHER"
+} as const;
+export type ProposalItemType = (typeof ProposalItemType)[keyof typeof ProposalItemType];
 
 export const MessageChannel = {
   WHATSAPP: "WHATSAPP",

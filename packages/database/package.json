@@ -19,7 +19,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
-    "@prospectflow/config": "workspace:*"
+    "@prospectflow/config": "workspace:*",
+    "@prospectflow/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

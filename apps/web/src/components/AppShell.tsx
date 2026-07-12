@@ -1,7 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import {
   Building2,
+  Bot,
   Coins,
+  FileText,
   KanbanSquare,
   LayoutDashboard,
   LogOut,
@@ -18,9 +20,12 @@ import { useAuth } from "../lib/auth.js";
 const NAV_ITEMS = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/app/searches", label: "Pesquisas", icon: Search, end: false },
+  { to: "/app/radar", label: "Radar local", icon: Radar, end: false },
   { to: "/app/opportunities", label: "Oportunidades", icon: Target, end: false },
   { to: "/app/companies", label: "Empresas", icon: Building2, end: false },
   { to: "/app/crm", label: "CRM", icon: KanbanSquare, end: false },
+  { to: "/app/approvals", label: "Hermes", icon: Bot, end: false },
+  { to: "/app/proposals", label: "Propostas", icon: FileText, end: false },
   { to: "/app/settings", label: "Configurações", icon: Settings, end: false }
 ];
 

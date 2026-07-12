@@ -10,7 +10,14 @@ import {
 } from "@prospectflow/shared";
 import { getRedisConnection } from "./lib/redis.js";
 
-/** Producers used by the worker itself to chain pipeline stages. */
+/**
+ * Producers used by the worker itself to chain pipeline stages.
+ *
+ * Job ids are deterministic WITHIN one search run (runToken = startedAt of
+ * the run): a retried producer re-adds the same ids and BullMQ dedupes them,
+ * preventing duplicate credit charges. A user-triggered re-run has a fresh
+ * runToken, so its jobs are new. Ad-hoc jobs (no runToken) stay unique.
+ */
 
 const queues = new Map<QueueName, Queue>();
 
@@ -31,23 +38,36 @@ export function getQueue(name: QueueName): Queue {
   return queue;
 }
 
-export async function enqueueEnrichment(data: CompanyEnrichmentJobData): Promise<void> {
-  await getQueue(QUEUES.COMPANY_ENRICHMENT).add("enrich", data, {
-    jobId: `enrich_${data.searchId}_${data.companyId}_${Date.now()}`
-  });
+export async function enqueueEnrichmentBulk(
+  items: CompanyEnrichmentJobData[]
+): Promise<void> {
+  if (items.length === 0) return;
+  await getQueue(QUEUES.COMPANY_ENRICHMENT).addBulk(
+    items.map((data) => ({
+      name: "enrich",
+      data,
+      opts: {
+        jobId: `enrich_${data.searchId}_${data.companyId}_${data.runToken ?? Date.now()}`
+      }
+    }))
+  );
 }
 
 export async function enqueueWebsiteAnalysis(
   data: WebsiteAnalysisJobData
 ): Promise<void> {
   await getQueue(QUEUES.WEBSITE_ANALYSIS).add("analyze", data, {
-    jobId: `website_${data.searchId ?? "manual"}_${data.companyId}_${Date.now()}`
+    jobId: `website_${data.searchId ?? "manual"}_${data.companyId}_${
+      data.runToken ?? Date.now()
+    }_${data.fallbackAttempted ? "fallback" : "initial"}`
   });
 }
 
 export async function enqueueScoring(data: OpportunityScoringJobData): Promise<void> {
   await getQueue(QUEUES.OPPORTUNITY_SCORING).add("score", data, {
-    jobId: `score_${data.searchId ?? "manual"}_${data.companyId}_${Date.now()}`
+    jobId: `score_${data.searchId ?? "manual"}_${data.companyId}_${
+      data.runToken ?? Date.now()
+    }`
   });
 }
 
@@ -55,7 +75,7 @@ export async function enqueueFinalization(
   data: SearchFinalizationJobData
 ): Promise<void> {
   await getQueue(QUEUES.SEARCH_FINALIZATION).add("finalize", data, {
-    jobId: `finalize_${data.searchId}`
+    jobId: `finalize_${data.searchId}_${data.runToken ?? "run"}`
   });
 }
 

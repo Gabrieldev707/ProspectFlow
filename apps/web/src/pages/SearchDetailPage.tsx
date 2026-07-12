@@ -140,9 +140,35 @@ export function SearchDetailPage() {
       {actionError ? <div className="alert-error">{actionError}</div> : null}
       {search.status === "FAILED" ? (
         <div className="alert-error">
-          A pesquisa falhou. Tente reprocessar ou verifique os créditos disponíveis.
+          {search.errorMessage ??
+            "A pesquisa falhou. Tente reprocessar ou verifique os créditos disponíveis."}
         </div>
       ) : null}
+
+      <div className="source-banner">
+        {search.isDemoData ? (
+          <>
+            <span className="badge badge-yellow">Dados de demonstração</span>
+            <span className="muted small">
+              Fonte: provider de testes — estes resultados não representam empresas
+              reais e ficam fora dos insights.
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="badge badge-green">Resultados reais</span>
+            <span className="muted small">
+              Fonte:{" "}
+              {search.dataSource === "GEOAPIFY"
+                ? "Geoapify · dados © OpenStreetMap contributors"
+                : "Google Places"}
+              {search.collectedAt
+                ? ` · Coletado em: ${formatDateTime(search.collectedAt)}`
+                : ""}
+            </span>
+          </>
+        )}
+      </div>
 
       <div className="card">
         <div className="card-header">

@@ -31,12 +31,36 @@ enum SearchStatus {
   CANCELLED
 }
 
+enum SearchDataSource {
+  GOOGLE_PLACES
+  GEOAPIFY
+  MOCK
+  IMPORTED
+}
+
 enum WebsiteAnalysisStatus {
   PENDING
   COMPLETED
   UNREACHABLE
   FAILED
   NO_WEBSITE
+  JS_RENDER_REQUIRED
+}
+
+enum WebsiteStatus {
+  FOUND
+  UNKNOWN
+  NOT_FOUND_AFTER_SEARCH
+  INACCESSIBLE
+  JS_RENDER_REQUIRED
+}
+
+enum EnrichmentStatus {
+  PENDING
+  PARTIAL
+  COMPLETE
+  REVIEW_REQUIRED
+  FAILED
 }
 
 enum OpportunityPriority {
@@ -44,6 +68,49 @@ enum OpportunityPriority {
   MEDIUM
   HIGH
   VERY_HIGH
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum EvidenceField {
+  WEBSITE
+  PHONE
+  WHATSAPP
+  EMAIL
+  INSTAGRAM
+  CNPJ
+  ADDRESS
+  BUSINESS_NAME
+}
+
+enum EvidenceSource {
+  GEOAPIFY
+  GOOGLE_PLACES
+  COMPANY_WEBSITE
+  SERPER
+  CNPJ_REGISTRY
+  MANUAL
+}
+
+enum ExtractionMethod {
+  API
+  JSON_LD
+  HTML_LINK
+  VISIBLE_TEXT
+  SEARCH_RESULT
+  MANUAL_INPUT
+}
+
+enum EvidenceStatus {
+  CANDIDATE
+  ACCEPTED
+  REJECTED
+  REVIEW_REQUIRED
+  SUPERSEDED
 }
 
 enum RecommendedService {
@@ -103,6 +170,78 @@ enum JobStatus {
   FAILED
 }
 
+enum HermesPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum HermesActionType {
+  CONTACT
+  FOLLOW_UP
+  RESEARCH
+  WAIT
+  ARCHIVE
+}
+
+enum HermesChannel {
+  WHATSAPP
+  EMAIL
+  INSTAGRAM
+  PHONE
+}
+
+enum ApprovalActionType {
+  SEND_MESSAGE
+  SEND_FOLLOW_UP
+  CHANGE_STATUS
+  CREATE_PROPOSAL
+  APPLY_DISCOUNT
+}
+
+enum ApprovalRiskLevel {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+}
+
+enum AgentExecutionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ProposalStatus {
+  DRAFT
+  READY
+  SENT
+  VIEWED
+  NEGOTIATING
+  ACCEPTED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ProposalItemType {
+  SERVICE
+  OPTIONAL
+  MAINTENANCE
+  HOSTING
+  DOMAIN
+  DISCOUNT
+  OTHER
+}
+
 // ---------------------------------------------------------------------------
 // Auth & organizations
 // ---------------------------------------------------------------------------
@@ -116,11 +255,13 @@ model User {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  memberships   OrganizationMember[]
-  ownedOrgs     Organization[]       @relation("OrganizationOwner")
-  refreshTokens RefreshToken[]
-  searches      Search[]
-  activities    CRMActivity[]
+  memberships    OrganizationMember[]
+  ownedOrgs      Organization[]       @relation("OrganizationOwner")
+  refreshTokens  RefreshToken[]
+  searches       Search[]
+  activities     CRMActivity[]
+  proposals      Proposal[]
+  proposalEvents ProposalEvent[]
 
   @@map("users")
 }
@@ -149,14 +290,21 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  owner              User                 @relation("OrganizationOwner", fields: [ownerId], references: [id])
-  members            OrganizationMember[]
-  searches           Search[]
-  companies          Company[]
-  opportunities      Opportunity[]
-  activities         CRMActivity[]
-  creditTransactions CreditTransaction[]
-  jobRecords         JobRecord[]
+  owner               User                     @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  members             OrganizationMember[]
+  searches            Search[]
+  companies           Company[]
+  externalMappings    CompanyExternalMapping[]
+  evidences           CompanyEvidence[]
+  marketOpportunities MarketOpportunity[]
+  opportunities       Opportunity[]
+  activities          CRMActivity[]
+  creditTransactions  CreditTransaction[]
+  jobRecords          JobRecord[]
+  proposals           Proposal[]
+  hermesDecisions     HermesDecision[]
+  approvalRequests    ApprovalRequest[]
+  agentExecutions     AgentExecution[]
 
   @@map("organizations")
 }
@@ -194,28 +342,42 @@ model Search {
   niche              String
   keywords           String[]     @default([])
   status             SearchStatus @default(DRAFT)
-  maxResults         Int          @default(100)
+  maxResults         Int          @default(60)
   totalCompanies     Int          @default(0)
   processedCompanies Int          @default(0)
-  errorMessage       String?
-  startedAt          DateTime?
-  finishedAt         DateTime?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy    User            @relation(fields: [createdById], references: [id])
+  // Data provenance (spec: real data is mandatory; demo data is flagged)
+  dataSource           SearchDataSource @default(GOOGLE_PLACES)
+  providerName         String           @default("google")
+  isDemoData           Boolean          @default(false)
+  collectedAt          DateTime?
+  providerRequestId    String?
+  providerMetadata     Json?
+  providerCostEstimate Decimal?         @db.Decimal(12, 6)
+  errorCode            String?
+
+  errorMessage String?
+  startedAt    DateTime?
+  finishedAt   DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation(fields: [createdById], references: [id])
   companies    SearchCompany[]
+  evidences    CompanyEvidence[]
 
   @@index([organizationId, status])
   @@map("searches")
 }
 
 model Company {
-  id               String    @id @default(cuid())
+  id               String           @id @default(cuid())
   organizationId   String
-  externalProvider String
-  externalId       String
+  /// @deprecated Use CompanyExternalMapping.provider.
+  externalProvider String?
+  /// @deprecated Use CompanyExternalMapping.externalId.
+  externalId       String?
   name             String
   normalizedName   String
   description      String?
@@ -224,6 +386,9 @@ model Company {
   phone            String?
   whatsapp         String?
   email            String?
+  cnpj             String?
+  websiteStatus    WebsiteStatus    @default(UNKNOWN)
+  enrichmentStatus EnrichmentStatus @default(PENDING)
   websiteUrl       String?
   instagramUrl     String?
   facebookUrl      String?
@@ -244,20 +409,124 @@ model Company {
   openingDate      DateTime?
   isClaimed        Boolean?
   enrichedAt       DateTime?
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  lastAnalyzedAt   DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
-  organization    Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  searches        SearchCompany[]
-  websiteAnalyses WebsiteAnalysis[]
-  opportunities   Opportunity[]
-  aiAnalyses      AIAnalysis[]
-  contacts        Contact[]
+  organization     Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  searches         SearchCompany[]
+  websiteAnalyses  WebsiteAnalysis[]
+  opportunities    Opportunity[]
+  aiAnalyses       AIAnalysis[]
+  contacts         Contact[]
+  proposals        Proposal[]
+  externalMappings CompanyExternalMapping[]
+  evidences        CompanyEvidence[]
+  hermesDecisions  HermesDecision[]
+  approvalRequests ApprovalRequest[]
+  agentExecutions  AgentExecution[]
 
-  @@unique([organizationId, externalProvider, externalId])
   @@index([organizationId, city])
+  @@index([organizationId, district])
+  @@index([organizationId, category])
+  @@index([organizationId, businessStatus])
+  @@index([organizationId, rating])
+  @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, lastAnalyzedAt])
+  @@index([organizationId, enrichmentStatus])
   @@index([organizationId, normalizedName])
   @@map("companies")
+}
+
+model CompanyExternalMapping {
+  id             String   @id @default(cuid())
+  organizationId String
+  companyId      String
+  provider       String
+  externalId     String
+  sourceUrl      String?
+  firstSeenAt    DateTime @default(now())
+  lastSeenAt     DateTime @updatedAt
+  metadata       Json?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, provider, externalId])
+  @@index([companyId])
+  @@map("company_external_mappings")
+}
+
+model CompanyEvidence {
+  id               String           @id @default(cuid())
+  organizationId   String
+  companyId        String
+  searchId         String?
+  runId            String?
+  field            EvidenceField
+  value            String
+  normalizedValue  String
+  source           EvidenceSource
+  sourceUrl        String?
+  sourceUrlHash    String           @default("")
+  providerRecordId String?
+  extractionMethod ExtractionMethod
+  confidence       ConfidenceLevel
+  matchScore       Int?
+  status           EvidenceStatus   @default(CANDIDATE)
+  metadata         Json?
+  firstSeenAt      DateTime         @default(now())
+  lastSeenAt       DateTime         @updatedAt
+  occurrences      Int              @default(1)
+  acceptedAt       DateTime?
+  acceptedBy       String?
+  rejectedAt       DateTime?
+  rejectedBy       String?
+  rejectionReason  String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  search       Search?      @relation(fields: [searchId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, field, normalizedValue, source, sourceUrlHash, extractionMethod])
+  @@index([companyId, field, status])
+  @@index([organizationId, status])
+  @@map("company_evidences")
+}
+
+model MarketOpportunity {
+  id                          String          @id @default(cuid())
+  organizationId              String
+  city                        String
+  category                    String
+  companiesFound              Int
+  companiesWithContact        Int
+  companiesWithWhatsapp       Int
+  companiesWithPhone          Int
+  companiesWithInstagram      Int
+  websitesFound               Int
+  websitesNotFoundAfterSearch Int
+  websitesUnknown             Int
+  websitesInaccessible        Int
+  websitesJsRenderRequired    Int
+  weakWebsites                Int
+  contactCoverage             Float
+  confirmedDigitalGap         Float
+  marketDensity               Int
+  opportunityScore            Int
+  confidenceScore             Int
+  confidenceLevel             ConfidenceLevel
+  sampleSize                  Int
+  calculatedAt                DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, city, opportunityScore(sort: Desc)])
+  @@map("market_opportunities")
 }
 
 model SearchCompany {
@@ -322,31 +591,150 @@ model WebsiteAnalysis {
 }
 
 model Opportunity {
-  id                 String              @id @default(cuid())
-  organizationId     String
-  companyId          String
-  score              Int                 @default(0)
-  priority           OpportunityPriority @default(LOW)
-  recommendedService RecommendedService  @default(UNKNOWN)
-  estimatedTicketMin Int?
-  estimatedTicketMax Int?
-  summary            String?
-  reasonsJson        Json?
-  risksJson          Json?
-  status             OpportunityStatus   @default(NEW)
-  favorite           Boolean             @default(false)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  id                             String              @id @default(cuid())
+  organizationId                 String
+  companyId                      String
+  score                          Int                 @default(0)
+  priority                       OpportunityPriority @default(LOW)
+  recommendedService             RecommendedService  @default(UNKNOWN)
+  estimatedTicketMin             Int?
+  estimatedTicketMax             Int?
+  summary                        String?
+  reasonsJson                    Json?
+  risksJson                      Json?
+  scoreBreakdownJson             Json?
+  scorePositivePoints            Int                 @default(0)
+  scoreNegativePoints            Int                 @default(0)
+  scoreConfidence                ConfidenceLevel     @default(LOW)
+  scoreConfidenceReason          String?
+  scoreMissingDataJson           Json?
+  recommendationAlternativesJson Json?
+  recommendationConfidence       ConfidenceLevel     @default(LOW)
+  recommendationReasonsJson      Json?
+  recommendationMissingDataJson  Json?
+  status                         OpportunityStatus   @default(NEW)
+  favorite                       Boolean             @default(false)
+  lostReason                     String?
+  lastActivityAt                 DateTime?
+  lastContactAt                  DateTime?
+  contactedAt                    DateTime?
+  repliedAt                      DateTime?
+  meetingAt                      DateTime?
+  proposalAt                     DateTime?
+  wonAt                          DateTime?
+  lostAt                         DateTime?
+  createdAt                      DateTime            @default(now())
+  updatedAt                      DateTime            @updatedAt
 
   organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   company      Company       @relation(fields: [companyId], references: [id], onDelete: Cascade)
   aiAnalyses   AIAnalysis[]
   activities   CRMActivity[]
+  proposals    Proposal[]
+  hermesDecisions  HermesDecision[]
+  approvalRequests ApprovalRequest[]
+  agentExecutions  AgentExecution[]
 
   @@unique([organizationId, companyId])
   @@index([organizationId, score(sort: Desc)])
   @@index([organizationId, status])
+  @@index([organizationId, priority])
+  @@index([organizationId, scoreConfidence])
+  @@index([organizationId, recommendedService])
+  @@index([organizationId, favorite])
+  @@index([organizationId, lastActivityAt])
+  @@index([organizationId, lastContactAt])
   @@map("opportunities")
+}
+
+model HermesDecision {
+  id                  String           @id @default(uuid())
+  organizationId      String
+  opportunityId       String
+  companyId           String
+  priority            HermesPriority   @default(MEDIUM)
+  recommendedAction   HermesActionType
+  recommendedChannel  HermesChannel
+  recommendedService  String
+  alternativeServices String[]         @default([])
+  suggestedPriceMin   Decimal?         @db.Decimal(10, 2)
+  suggestedPriceMax   Decimal?         @db.Decimal(10, 2)
+  priceConfidence     String?
+  priceAssumptions    String[]         @default([])
+  approachTone        String
+  mainArgument        String
+  messageDraft        String           @db.Text
+  followUpDraft       String?          @db.Text
+  risks               String[]         @default([])
+  contextSnapshot     Json
+  provider            String           @default("QWEN")
+  model               String?
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @updatedAt
+
+  organization   Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity    Opportunity       @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  company        Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  approvalRequest ApprovalRequest?
+  executions     AgentExecution[]
+
+  @@index([organizationId, opportunityId])
+  @@index([companyId])
+  @@map("hermes_decisions")
+}
+
+model ApprovalRequest {
+  id              String             @id @default(uuid())
+  organizationId  String
+  decisionId      String             @unique
+  opportunityId   String
+  companyId       String
+  actionType      ApprovalActionType
+  summary         String
+  payload         Json
+  approvedPayload Json?
+  riskLevel       ApprovalRiskLevel  @default(LOW)
+  status          ApprovalStatus     @default(PENDING)
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  expiresAt       DateTime?
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity      @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  decision     HermesDecision   @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  executions   AgentExecution[]
+
+  @@index([organizationId, status])
+  @@index([opportunityId])
+  @@map("approval_requests")
+}
+
+model AgentExecution {
+  id              String               @id @default(uuid())
+  organizationId  String
+  decisionId      String
+  approvalId      String?
+  opportunityId   String
+  companyId       String
+  actionType      String
+  status          AgentExecutionStatus @default(PENDING)
+  executedChannel HermesChannel?
+  errorMessage    String?
+  startedAt       DateTime             @default(now())
+  finishedAt      DateTime?
+
+  organization Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity      @relation(fields: [opportunityId], references: [id], onDelete: Cascade)
+  company      Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  decision     HermesDecision   @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  approval     ApprovalRequest? @relation(fields: [approvalId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, opportunityId])
+  @@index([status])
+  @@map("agent_executions")
 }
 
 model AIAnalysis {
@@ -418,6 +806,7 @@ model CRMActivity {
   user         User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([organizationId, createdAt(sort: Desc)])
+  @@index([organizationId, scheduledAt, completedAt])
   @@index([opportunityId])
   @@map("crm_activities")
 }
@@ -430,12 +819,145 @@ model CreditTransaction {
   description    String
   referenceType  String?
   referenceId    String?
+  /**
+   * When set, a second consume with the same key is a no-op (no double charge).
+   */
+  idempotencyKey String?               @unique
   createdAt      DateTime              @default(now())
 
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, createdAt(sort: Desc)])
   @@map("credit_transactions")
+}
+
+// ---------------------------------------------------------------------------
+// Proposals
+// ---------------------------------------------------------------------------
+
+model Proposal {
+  id             String  @id @default(cuid())
+  organizationId String
+  opportunityId  String?
+  companyId      String
+  createdById    String
+
+  number String
+  title  String
+  status ProposalStatus @default(DRAFT)
+
+  recommendedService RecommendedService
+  selectedService    RecommendedService
+
+  currency      String  @default("BRL")
+  subtotal      Decimal @default(0) @db.Decimal(12, 2)
+  discountValue Decimal @default(0) @db.Decimal(12, 2)
+  total         Decimal @default(0) @db.Decimal(12, 2)
+
+  upfrontPercentage Int?
+  installmentCount  Int?
+  installmentValue  Decimal? @db.Decimal(12, 2)
+  maintenanceValue  Decimal? @db.Decimal(12, 2)
+
+  deliveryDays Int?
+  validUntil   DateTime?
+
+  executiveSummary    String?
+  diagnosis           String?
+  recommendedSolution String?
+  assumptionsJson     Json?
+  exclusionsJson      Json?
+  nextStepsJson       Json?
+  terms               String?
+  internalNotes       String?
+
+  // Content engine provenance ("system" = internal rules/templates)
+  aiProvider    String?
+  aiModel       String?
+  aiGeneratedAt DateTime?
+
+  sentAt     DateTime?
+  viewedAt   DateTime?
+  acceptedAt DateTime?
+  rejectedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  opportunity  Opportunity? @relation(fields: [opportunityId], references: [id], onDelete: SetNull)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy    User         @relation(fields: [createdById], references: [id])
+
+  items    ProposalItem[]
+  timeline ProposalTimelineItem[]
+  events   ProposalEvent[]
+
+  @@unique([organizationId, number])
+  @@index([organizationId, status])
+  @@index([companyId])
+  @@index([opportunityId])
+  @@map("proposals")
+}
+
+model ProposalItem {
+  id          String           @id @default(cuid())
+  proposalId  String
+  type        ProposalItemType @default(SERVICE)
+  name        String
+  description String?
+  quantity    Decimal          @default(1) @db.Decimal(10, 2)
+  unitPrice   Decimal          @db.Decimal(12, 2)
+  total       Decimal          @db.Decimal(12, 2)
+  included    Boolean          @default(true)
+  position    Int
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, position])
+  @@map("proposal_items")
+}
+
+model ProposalTimelineItem {
+  id            String  @id @default(cuid())
+  proposalId    String
+  phase         String
+  description   String?
+  estimatedDays Int?
+  position      Int
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId, position])
+  @@map("proposal_timeline_items")
+}
+
+model ProposalEvent {
+  id          String          @id @default(cuid())
+  proposalId  String
+  userId      String?
+  fromStatus  ProposalStatus?
+  toStatus    ProposalStatus?
+  type        String
+  description String?
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  user     User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([proposalId, createdAt(sort: Desc)])
+  @@map("proposal_events")
+}
+
+model ProposalSequence {
+  id             String @id @default(cuid())
+  organizationId String
+  year           Int
+  currentValue   Int    @default(0)
+
+  @@unique([organizationId, year])
+  @@map("proposal_sequences")
 }
 
 model JobRecord {

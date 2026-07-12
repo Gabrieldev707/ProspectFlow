@@ -46,9 +46,10 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-dev-refresh-secret-change-me}
       JWT_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 30d
-      PLACES_PROVIDER: ${PLACES_PROVIDER:-mock}
+      PLACES_PROVIDER: ${PLACES_PROVIDER:-geoapify}
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_PROVIDER: ${AI_PROVIDER:-system}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       CORS_ORIGIN: http://localhost:5173
@@ -74,9 +75,10 @@ services:
       NODE_ENV: production
       DATABASE_URL: postgresql://postgres:postgres@postgres:5432/prospectflow
       REDIS_URL: redis://redis:6379
-      PLACES_PROVIDER: ${PLACES_PROVIDER:-mock}
+      PLACES_PROVIDER: ${PLACES_PROVIDER:-geoapify}
+      GEOAPIFY_API_KEY: ${GEOAPIFY_API_KEY:-}
       GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
-      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_PROVIDER: ${AI_PROVIDER:-system}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       OPENAI_MODEL: ${OPENAI_MODEL:-gpt-4o-mini}
       MAX_SEARCH_RESULTS: 100

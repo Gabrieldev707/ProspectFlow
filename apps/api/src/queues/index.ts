@@ -5,7 +5,7 @@ import {
   JOB_DEFAULTS,
   QUEUES,
   type CompanyDiscoveryJobData,
-  type OpportunityScoringJobData,
+  type MarketRadarScanJobData,
   type QueueName,
   type WebsiteAnalysisJobData
 } from "@prospectflow/shared";
@@ -60,11 +60,11 @@ export async function enqueueWebsiteAnalysis(
   return job.id ?? "";
 }
 
-export async function enqueueOpportunityScoring(
-  data: OpportunityScoringJobData
+export async function enqueueMarketRadarScan(
+  data: MarketRadarScanJobData
 ): Promise<string> {
-  const job = await getQueue(QUEUES.OPPORTUNITY_SCORING).add("score", data, {
-    jobId: `scoring_${data.companyId}_${Date.now()}`
+  const job = await getQueue(QUEUES.MARKET_RADAR_SCAN).add("scan", data, {
+    jobId: `market_radar_${data.runToken}`
   });
   return job.id ?? "";
 }

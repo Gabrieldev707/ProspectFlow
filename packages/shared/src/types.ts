@@ -4,6 +4,7 @@ import {
   type MessageTone,
   type RecommendedService
 } from "./enums.js";
+import { type CompanyEvidenceCandidate } from "./data-engine/interfaces.js";
 
 // ---------------------------------------------------------------------------
 // Places provider contract (spec section 18)
@@ -61,13 +62,45 @@ export interface PlacesProvider {
   getCompanyDetails(externalId: string): Promise<ExternalCompanyDetails | null>;
 }
 
+/**
+ * What each provider is able to supply. The scoring engine uses this to
+ * avoid penalizing a record for fields the provider simply does not offer
+ * (e.g., OSM-based sources have no ratings at all).
+ */
+export interface PlacesProviderCapabilities {
+  ratings: boolean;
+  reviewsCount: boolean;
+  reliableBusinessStatus: boolean;
+  website: boolean;
+  phone: boolean;
+  openingHours: boolean;
+}
+
+/** Request/cost accounting for paid providers (spec section 7). */
+export interface PlacesProviderMetrics {
+  searchRequestCount: number;
+  detailsRequestCount: number;
+  /** Rough USD estimate — for internal cost visibility only. */
+  estimatedCost: number;
+}
+
+export interface MeteredPlacesProvider extends PlacesProvider {
+  getMetrics(): PlacesProviderMetrics;
+}
+
+export function isMeteredPlacesProvider(
+  provider: PlacesProvider
+): provider is MeteredPlacesProvider {
+  return typeof (provider as MeteredPlacesProvider).getMetrics === "function";
+}
+
 // ---------------------------------------------------------------------------
 // Website analyzer contract (spec sections 8.4 and 18)
 // ---------------------------------------------------------------------------
 
 export interface WebsiteAnalysisResult {
   url: string;
-  status: "COMPLETED" | "UNREACHABLE" | "FAILED";
+  status: "COMPLETED" | "UNREACHABLE" | "FAILED" | "JS_RENDER_REQUIRED";
   httpStatus: number | null;
   hasSsl: boolean;
   responseTimeMs: number | null;
@@ -95,6 +128,7 @@ export interface WebsiteAnalysisResult {
   technologyScore: number;
   issues: string[];
   technologies: string[];
+  evidenceCandidates: CompanyEvidenceCandidate[];
 }
 
 export interface WebsiteAnalyzer {
@@ -219,6 +253,7 @@ export interface WebsiteAnalysisJobData {
   organizationId: string;
   searchId?: string;
   runToken?: string;
+  fallbackAttempted?: boolean;
 }
 
 export interface OpportunityScoringJobData {
@@ -240,4 +275,18 @@ export interface SearchFinalizationJobData {
   searchId: string;
   organizationId: string;
   runToken?: string;
+}
+
+export interface MarketRadarScanJobData {
+  organizationId: string;
+  userId: string;
+  country: string;
+  state: string;
+  city: string;
+  district?: string | null;
+  radiusKm: number;
+  categories: string[];
+  sampleSize: number;
+  runToken: string;
+  deepEnrichmentTopCategories?: number;
 }

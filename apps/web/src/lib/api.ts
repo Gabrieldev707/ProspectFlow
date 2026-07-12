@@ -92,5 +92,6 @@ export function apiErrorMessage(error: unknown): string {
     if (data?.message) return data.message;
     if (error.code === "ERR_NETWORK") return "Não foi possível conectar ao servidor";
   }
+  if (error instanceof Error && error.message) return error.message;
   return "Ocorreu um erro inesperado. Tente novamente.";
 }

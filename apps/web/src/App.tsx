@@ -1,20 +1,26 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { type ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AppShell } from "./components/AppShell.js";
 import { LoadingState } from "./components/states.js";
 import { AuthProvider, useAuth } from "./lib/auth.js";
-import { CompaniesPage } from "./pages/CompaniesPage.js";
-import { CompanyDetailPage } from "./pages/CompanyDetailPage.js";
-import { CRMPage } from "./pages/CRMPage.js";
-import { DashboardPage } from "./pages/DashboardPage.js";
-import { LoginPage } from "./pages/LoginPage.js";
-import { NewSearchPage } from "./pages/NewSearchPage.js";
-import { OpportunitiesPage } from "./pages/OpportunitiesPage.js";
-import { RegisterPage } from "./pages/RegisterPage.js";
-import { SearchDetailPage } from "./pages/SearchDetailPage.js";
-import { SearchesPage } from "./pages/SearchesPage.js";
-import { SettingsPage } from "./pages/SettingsPage.js";
+
+const DashboardPage = lazy(() => import("./pages/DashboardPage.js").then((module) => ({ default: module.DashboardPage })));
+const CompaniesPage = lazy(() => import("./pages/CompaniesPage.js").then((module) => ({ default: module.CompaniesPage })));
+const CompanyDetailPage = lazy(() => import("./pages/CompanyDetailPage.js").then((module) => ({ default: module.CompanyDetailPage })));
+const CRMPage = lazy(() => import("./pages/CRMPage.js").then((module) => ({ default: module.CRMPage })));
+const HermesApprovalsPage = lazy(() => import("./pages/HermesApprovalsPage.js").then((module) => ({ default: module.HermesApprovalsPage })));
+const LoginPage = lazy(() => import("./pages/LoginPage.js").then((module) => ({ default: module.LoginPage })));
+const NewSearchPage = lazy(() => import("./pages/NewSearchPage.js").then((module) => ({ default: module.NewSearchPage })));
+const OpportunitiesPage = lazy(() => import("./pages/OpportunitiesPage.js").then((module) => ({ default: module.OpportunitiesPage })));
+const NewProposalPage = lazy(() => import("./pages/NewProposalPage.js").then((module) => ({ default: module.NewProposalPage })));
+const ProposalEditorPage = lazy(() => import("./pages/ProposalEditorPage.js").then((module) => ({ default: module.ProposalEditorPage })));
+const ProposalsPage = lazy(() => import("./pages/ProposalsPage.js").then((module) => ({ default: module.ProposalsPage })));
+const RadarPage = lazy(() => import("./pages/RadarPage.js").then((module) => ({ default: module.RadarPage })));
+const RegisterPage = lazy(() => import("./pages/RegisterPage.js").then((module) => ({ default: module.RegisterPage })));
+const SearchDetailPage = lazy(() => import("./pages/SearchDetailPage.js").then((module) => ({ default: module.SearchDetailPage })));
+const SearchesPage = lazy(() => import("./pages/SearchesPage.js").then((module) => ({ default: module.SearchesPage })));
+const SettingsPage = lazy(() => import("./pages/SettingsPage.js").then((module) => ({ default: module.SettingsPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -67,7 +73,8 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <BrowserRouter>
-          <Routes>
+          <Suspense fallback={<LoadingState label="Carregando página..." />}>
+            <Routes>
             <Route path="/" element={<Navigate to="/app" replace />} />
             <Route
               path="/login"
@@ -97,14 +104,22 @@ export function App() {
               <Route path="searches" element={<SearchesPage />} />
               <Route path="searches/new" element={<NewSearchPage />} />
               <Route path="searches/:searchId" element={<SearchDetailPage />} />
+              <Route path="radar" element={<RadarPage />} />
               <Route path="opportunities" element={<OpportunitiesPage />} />
               <Route path="companies" element={<CompaniesPage />} />
               <Route path="companies/:companyId" element={<CompanyDetailPage />} />
               <Route path="crm" element={<CRMPage />} />
+              <Route path="approvals" element={<HermesApprovalsPage />} />
+              <Route path="proposals" element={<ProposalsPage />} />
+              <Route path="proposals/new" element={<NewProposalPage />} />
+              <Route path="proposals/:proposalId" element={<ProposalEditorPage />} />
+              <Route path="proposals/:proposalId/edit" element={<ProposalEditorPage />} />
+              <Route path="proposals/:proposalId/preview" element={<ProposalEditorPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/app" replace />} />
-          </Routes>
+            </Routes>
+          </Suspense>
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>

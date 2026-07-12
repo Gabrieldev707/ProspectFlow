@@ -1,3 +1,4 @@
+import { loadEnv } from "@prospectflow/config";
 import {
   CreditService,
   InsufficientCreditsDbError,
@@ -50,24 +51,50 @@ export class SearchService {
       throw error;
     }
 
-    const search = await this.prisma.search.create({
-      data: {
-        organizationId,
-        createdById: userId,
-        name: input.name,
-        country: input.country,
-        state: input.state,
-        city: input.city,
-        district: input.district ?? null,
-        latitude: input.latitude ?? null,
-        longitude: input.longitude ?? null,
-        radiusKm: input.radiusKm,
-        niche: input.niche,
-        keywords: input.keywords,
-        maxResults: input.maxResults,
-        status: "DRAFT"
-      }
-    });
+    const env = loadEnv();
+    const dataSourceByProvider = {
+      google: "GOOGLE_PLACES",
+      geoapify: "GEOAPIFY",
+      mock: "MOCK"
+    } as const;
+    const dataSource = dataSourceByProvider[env.PLACES_PROVIDER];
+
+    let search;
+    try {
+      search = await this.prisma.search.create({
+        data: {
+          organizationId,
+          createdById: userId,
+          dataSource,
+          providerName: env.PLACES_PROVIDER,
+          isDemoData: dataSource === "MOCK",
+          name: input.name,
+          country: input.country,
+          state: input.state,
+          city: input.city,
+          district: input.district ?? null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          radiusKm: input.radiusKm,
+          niche: input.niche,
+          keywords: input.keywords,
+          maxResults: input.maxResults,
+          status: "DRAFT"
+        }
+      });
+    } catch (error) {
+      // The credit was already debited; give it back if the search was not created.
+      await this.credits
+        .add({
+          organizationId,
+          amount: CREDIT_COSTS.SEARCH_CREATE,
+          description: `Estorno — criação de pesquisa falhou: ${input.name}`,
+          type: "REFUND",
+          referenceType: "SEARCH"
+        })
+        .catch(() => undefined);
+      throw error;
+    }
 
     return serializeSearch(search);
   }
@@ -101,20 +128,29 @@ export class SearchService {
   async run(organizationId: string, searchId: string): Promise<SearchDTO> {
     const search = await this.findOwned(organizationId, searchId);
 
-    if (search.status === "RUNNING" || search.status === "QUEUED") {
-      throw new ConflictError("Esta pesquisa já está em processamento");
-    }
-
-    const updated = await this.prisma.search.update({
-      where: { id: search.id },
+    // Conditional update = atomic claim: two concurrent run() calls cannot
+    // both pass a status check and enqueue duplicate discovery jobs.
+    const claimed = await this.prisma.search.updateMany({
+      where: {
+        id: search.id,
+        organizationId,
+        status: { notIn: ["QUEUED", "RUNNING"] }
+      },
       data: {
         status: "QUEUED",
         errorMessage: null,
+        errorCode: null,
         startedAt: null,
         finishedAt: null,
         processedCompanies: 0
       }
     });
+
+    if (claimed.count === 0) {
+      throw new ConflictError("Esta pesquisa já está em processamento");
+    }
+
+    const updated = await this.findOwned(organizationId, searchId);
 
     const jobId = await enqueueCompanyDiscovery({ searchId: search.id, organizationId });
     await upsertJobRecord(this.prisma, {
@@ -153,14 +189,68 @@ export class SearchService {
     return this.run(organizationId, searchId);
   }
 
-  async delete(organizationId: string, searchId: string): Promise<void> {
+  async delete(
+    organizationId: string,
+    searchId: string
+  ): Promise<{
+    deletedSearch: true;
+    deletedCompanies: number;
+    preservedSharedCompanies: number;
+  }> {
     const search = await this.findOwned(organizationId, searchId);
 
     if (search.status === "RUNNING" || search.status === "QUEUED") {
       throw new AppError(409, "CONFLICT", "Cancele a pesquisa antes de excluí-la");
     }
 
-    await this.prisma.search.delete({ where: { id: search.id } });
+    return this.prisma.$transaction(async (transaction) => {
+      const linkedCompanies = await transaction.searchCompany.findMany({
+        where: { searchId: search.id },
+        select: {
+          companyId: true,
+          company: {
+            select: { _count: { select: { searches: true } } }
+          }
+        }
+      });
+      const companyIds = [...new Set(linkedCompanies.map(({ companyId }) => companyId))];
+      const exclusiveCompanyIds = linkedCompanies
+        .filter(({ company }) => company._count.searches === 1)
+        .map(({ companyId }) => companyId);
+
+      await transaction.jobRecord.deleteMany({
+        where: {
+          organizationId,
+          OR: [
+            { payloadJson: { path: ["searchId"], equals: search.id } },
+            ...exclusiveCompanyIds.map((companyId) => ({
+              payloadJson: { path: ["companyId"], equals: companyId }
+            }))
+          ]
+        }
+      });
+
+      // SearchCompany is removed by the database cascade. After that, companies
+      // without another search are exclusive to this search and can be safely
+      // deleted together with their analyses, opportunities, contacts and proposals.
+      await transaction.search.delete({ where: { id: search.id } });
+
+      const deletedCompanies = companyIds.length
+        ? await transaction.company.deleteMany({
+            where: {
+              id: { in: companyIds },
+              organizationId,
+              searches: { none: {} }
+            }
+          })
+        : { count: 0 };
+
+      return {
+        deletedSearch: true,
+        deletedCompanies: deletedCompanies.count,
+        preservedSharedCompanies: companyIds.length - deletedCompanies.count
+      };
+    });
   }
 
   private async findOwned(organizationId: string, searchId: string) {

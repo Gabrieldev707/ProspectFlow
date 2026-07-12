@@ -1,304 +1,152 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Star } from "lucide-react";
-import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, Bot, Flame, Globe2, Mail, MapPin, Phone, Search, Sparkles, Star, Target } from "lucide-react";
+import { useDeferredValue, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  OpportunityPriority,
-  OpportunityStatus,
-  RecommendedService,
-  type OpportunityDTO,
-  type PaginatedDTO
-} from "@prospectflow/shared";
-import {
-  OpportunityStatusBadge,
-  PriorityBadge,
-  ScoreBadge,
-  ServiceBadge
-} from "../components/badges.js";
+import type { ListOpportunitiesQuery, OpportunityDTO } from "@prospectflow/shared";
+import { ConfidenceBadge } from "../components/ConfidenceBadge.js";
+import { OpportunityFilters, type OpportunityFilterValues } from "../components/OpportunityFilters.js";
 import { Pagination } from "../components/Pagination.js";
+import { PriorityBadge, ScoreBadge, ServiceBadge } from "../components/badges.js";
+import { StatusTransitionDialog } from "../components/StatusTransitionDialog.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
-import { api, apiErrorMessage } from "../lib/api.js";
-import {
-  OPPORTUNITY_STATUS_LABELS,
-  PRIORITY_LABELS,
-  SERVICE_LABELS
-} from "../lib/labels.js";
+import { queryKeys } from "../hooks/query-keys.js";
+import { useOpportunities } from "../hooks/use-crm-intelligence.js";
+import { useAnalyzeOpportunity } from "../hooks/use-hermes.js";
+import { apiErrorMessage } from "../lib/api.js";
+import { formatOpportunityLocation, getPrimaryRecommendationReason } from "../lib/crm-presentation.js";
+import { formatCurrencyRange, OPPORTUNITY_STATUS_LABELS } from "../lib/labels.js";
+import { toggleOpportunityFavorite } from "../services/crm-intelligence-api.js";
 
-interface Filters {
-  search: string;
-  status: string;
-  priority: string;
-  recommendedService: string;
-  hasWebsite: string;
-  favorite: boolean;
-  minScore: string;
-}
-
-const INITIAL_FILTERS: Filters = {
-  search: "",
-  status: "",
-  priority: "",
-  recommendedService: "",
-  hasWebsite: "",
-  favorite: false,
-  minScore: ""
+const DEFAULT_FILTERS: OpportunityFilterValues = {
+  search: "", category: "", city: "", district: "", state: "",
+  minScore: "", maxScore: "", priority: "", confidence: "",
+  recommendedService: "", status: "", hasWebsite: "", websiteHealth: "",
+  hasPhone: "", hasWhatsapp: "", hasInstagram: "", favorite: "",
+  minReviews: "", lastActivityFrom: "", lastActivityTo: "",
+  noContactDays: "", sortBy: "score", sortOrder: "desc"
 };
 
+function numberParam(value: string): number | undefined {
+  return value ? Number(value) : undefined;
+}
+
+function booleanParam(value: string): boolean | undefined {
+  return value === "true" ? true : value === "false" ? false : undefined;
+}
+
 export function OpportunitiesPage() {
-  const [searchParams] = useSearchParams();
-  const searchId = searchParams.get("searchId") ?? "";
-  const [filters, setFilters] = useState<Filters>(INITIAL_FILTERS);
-  const [page, setPage] = useState(1);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityDTO | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [hermesNotice, setHermesNotice] = useState<string | null>(null);
   const queryClient = useQueryClient();
+  const filters = Object.fromEntries(
+    Object.entries(DEFAULT_FILTERS).map(([key, fallback]) => [key, searchParams.get(key) ?? fallback])
+  ) as unknown as OpportunityFilterValues;
+  const page = Math.max(1, Number(searchParams.get("page") ?? 1) || 1);
+  const searchId = searchParams.get("searchId") ?? "";
+  const deferredSearch = useDeferredValue(filters.search);
 
-  const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) => {
-    setFilters((current) => ({ ...current, [key]: value }));
-    setPage(1);
+  const queryParams: Partial<ListOpportunitiesQuery> = {
+    page,
+    perPage: 20,
+    search: deferredSearch || undefined,
+    category: filters.category || undefined,
+    city: filters.city || undefined,
+    district: filters.district || undefined,
+    state: filters.state || undefined,
+    minScore: numberParam(filters.minScore),
+    maxScore: numberParam(filters.maxScore),
+    priority: filters.priority as ListOpportunitiesQuery["priority"] || undefined,
+    confidence: filters.confidence as ListOpportunitiesQuery["confidence"] || undefined,
+    recommendedService: filters.recommendedService as ListOpportunitiesQuery["recommendedService"] || undefined,
+    status: filters.status as ListOpportunitiesQuery["status"] || undefined,
+    hasWebsite: booleanParam(filters.hasWebsite),
+    weakWebsite: filters.websiteHealth === "weak" ? true : undefined,
+    websiteDown: filters.websiteHealth === "down" ? true : undefined,
+    hasPhone: booleanParam(filters.hasPhone),
+    hasWhatsapp: booleanParam(filters.hasWhatsapp),
+    hasInstagram: booleanParam(filters.hasInstagram),
+    favorite: booleanParam(filters.favorite),
+    minReviews: numberParam(filters.minReviews),
+    lastActivityFrom: filters.lastActivityFrom ? new Date(filters.lastActivityFrom) : undefined,
+    lastActivityTo: filters.lastActivityTo ? new Date(`${filters.lastActivityTo}T23:59:59`) : undefined,
+    noContactDays: numberParam(filters.noContactDays),
+    searchId: searchId || undefined,
+    sortBy: filters.sortBy as ListOpportunitiesQuery["sortBy"],
+    sortOrder: filters.sortOrder as ListOpportunitiesQuery["sortOrder"]
   };
-
-  const opportunitiesQuery = useQuery({
-    queryKey: ["opportunities", filters, page, searchId],
-    queryFn: async () =>
-      (
-        await api.get<PaginatedDTO<OpportunityDTO>>("/opportunities", {
-          params: {
-            page,
-            perPage: 20,
-            search: filters.search || undefined,
-            status: filters.status || undefined,
-            priority: filters.priority || undefined,
-            recommendedService: filters.recommendedService || undefined,
-            hasWebsite: filters.hasWebsite || undefined,
-            favorite: filters.favorite ? true : undefined,
-            minScore: filters.minScore || undefined,
-            searchId: searchId || undefined
-          }
-        })
-      ).data
-  });
+  const opportunitiesQuery = useOpportunities(queryParams);
+  const analyzeWithHermes = useAnalyzeOpportunity();
 
   const favoriteMutation = useMutation({
-    mutationFn: async (id: string) =>
-      (await api.post<OpportunityDTO>(`/opportunities/${id}/favorite`)).data,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["opportunities"] });
-    }
+    mutationFn: toggleOpportunityFavorite,
+    onSuccess: async () => {
+      setActionError(null);
+      await queryClient.invalidateQueries({ queryKey: queryKeys.opportunities.all });
+    },
+    onError: (error) => setActionError(apiErrorMessage(error))
   });
 
+  const setFilter = <K extends keyof OpportunityFilterValues>(key: K, value: OpportunityFilterValues[K]) => {
+    const next = new URLSearchParams(searchParams);
+    if (!value || value === DEFAULT_FILTERS[key]) next.delete(key);
+    else next.set(key, value);
+    next.delete("page");
+    setSearchParams(next, { replace: true });
+  };
+  const setPage = (nextPage: number) => {
+    const next = new URLSearchParams(searchParams);
+    if (nextPage <= 1) next.delete("page"); else next.set("page", String(nextPage));
+    setSearchParams(next);
+  };
+  const clearFilters = () => setSearchParams({});
+
   const data = opportunitiesQuery.data;
+  const pageItems = data?.items ?? [];
+  const hotCount = pageItems.filter((item) => item.score >= 75).length;
+  const noWebsiteCount = pageItems.filter((item) => !item.company.websiteUrl).length;
+  const favoriteCount = pageItems.filter((item) => item.favorite).length;
+  const filtersActive = searchParams.size > 0;
 
   return (
-    <main className="page">
-      <div className="page-header">
-        <div>
-          <h1>Oportunidades</h1>
-          <p>Empresas priorizadas pela chance de contratar seus serviços.</p>
-        </div>
+    <main className="page opportunities-page">
+      <div className="page-header page-header-featured">
+        <div><span className="eyebrow">Inteligência comercial</span><h1>Oportunidades</h1><p>Priorize empresas com maior chance de contratar seus serviços.</p></div>
+        <div className="inline-actions"><Link className="btn" to="/app/approvals"><Bot size={16} /> Contatos Hermes</Link><Link className="btn btn-primary" to="/app/searches/new"><Search size={16} /> Buscar novas empresas</Link></div>
       </div>
 
-      <div className="card">
-        <div className="card-body">
-          <div className="filter-bar">
-            <div className="field grow">
-              <label htmlFor="f-search">Buscar</label>
-              <input
-                id="f-search"
-                className="input"
-                placeholder="Nome da empresa"
-                value={filters.search}
-                onChange={(event) => setFilter("search", event.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="f-status">Status</label>
-              <select
-                id="f-status"
-                className="select"
-                value={filters.status}
-                onChange={(event) => setFilter("status", event.target.value)}
-              >
-                <option value="">Todos</option>
-                {Object.values(OpportunityStatus).map((status) => (
-                  <option key={status} value={status}>
-                    {OPPORTUNITY_STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="f-priority">Prioridade</label>
-              <select
-                id="f-priority"
-                className="select"
-                value={filters.priority}
-                onChange={(event) => setFilter("priority", event.target.value)}
-              >
-                <option value="">Todas</option>
-                {Object.values(OpportunityPriority).map((priority) => (
-                  <option key={priority} value={priority}>
-                    {PRIORITY_LABELS[priority]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="f-service">Serviço</label>
-              <select
-                id="f-service"
-                className="select"
-                value={filters.recommendedService}
-                onChange={(event) =>
-                  setFilter("recommendedService", event.target.value)
-                }
-              >
-                <option value="">Todos</option>
-                {Object.values(RecommendedService).map((service) => (
-                  <option key={service} value={service}>
-                    {SERVICE_LABELS[service]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="f-website">Possui site</label>
-              <select
-                id="f-website"
-                className="select"
-                value={filters.hasWebsite}
-                onChange={(event) => setFilter("hasWebsite", event.target.value)}
-              >
-                <option value="">Indiferente</option>
-                <option value="false">Sem site</option>
-                <option value="true">Com site</option>
-              </select>
-            </div>
-            <div className="field">
-              <label htmlFor="f-score">Score mínimo</label>
-              <input
-                id="f-score"
-                type="number"
-                className="input"
-                min={0}
-                max={100}
-                style={{ width: 110 }}
-                value={filters.minScore}
-                onChange={(event) => setFilter("minScore", event.target.value)}
-              />
-            </div>
-            <div className="field">
-              <label htmlFor="f-fav">Favoritas</label>
-              <button
-                id="f-fav"
-                type="button"
-                className={`btn btn-sm ${filters.favorite ? "btn-primary" : ""}`}
-                onClick={() => setFilter("favorite", !filters.favorite)}
-              >
-                <Star size={14} />
-                {filters.favorite ? "Só favoritas" : "Todas"}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
+      <section className="metric-strip" aria-label="Resumo das oportunidades">
+        <div className="metric-strip-item"><span className="metric-icon metric-icon-blue"><Target size={17} /></span><div><strong>{data?.total ?? "—"}</strong><span>Oportunidades encontradas</span></div></div>
+        <div className="metric-strip-item"><span className="metric-icon metric-icon-violet"><Flame size={17} /></span><div><strong>{hotCount}</strong><span>Score alto nesta página</span></div></div>
+        <div className="metric-strip-item"><span className="metric-icon metric-icon-yellow"><Sparkles size={17} /></span><div><strong>{noWebsiteCount}</strong><span>Oportunidades sem site</span></div></div>
+        <div className="metric-strip-item"><span className="metric-icon metric-icon-green"><Star size={17} /></span><div><strong>{favoriteCount}</strong><span>Favoritas nesta página</span></div></div>
+      </section>
 
-      <div className="card">
-        {opportunitiesQuery.isLoading ? (
-          <LoadingState />
-        ) : opportunitiesQuery.isError ? (
-          <ErrorState
-            message={apiErrorMessage(opportunitiesQuery.error)}
-            onRetry={() => void opportunitiesQuery.refetch()}
-          />
-        ) : !data || data.items.length === 0 ? (
-          <EmptyState
-            title="Nenhuma oportunidade encontrada"
-            description="Ajuste os filtros ou execute uma nova pesquisa."
-          />
-        ) : (
-          <>
-            <div className="table-wrap">
-              <table className="table">
-                <thead>
-                  <tr>
-                    <th />
-                    <th>Empresa</th>
-                    <th>Segmento</th>
-                    <th>Cidade</th>
-                    <th>Nota</th>
-                    <th>Aval.</th>
-                    <th>Site</th>
-                    <th>Score</th>
-                    <th>Prioridade</th>
-                    <th>Serviço sugerido</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.items.map((opportunity) => (
-                    <tr key={opportunity.id}>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-icon btn"
-                          title={
-                            opportunity.favorite
-                              ? "Remover dos favoritos"
-                              : "Favoritar"
-                          }
-                          onClick={() => favoriteMutation.mutate(opportunity.id)}
-                        >
-                          <Star
-                            size={15}
-                            fill={opportunity.favorite ? "#eda100" : "none"}
-                            color={opportunity.favorite ? "#eda100" : undefined}
-                          />
-                        </button>
-                      </td>
-                      <td>
-                        <Link
-                          className="row-link"
-                          to={`/app/companies/${opportunity.companyId}`}
-                        >
-                          {opportunity.company.name}
-                        </Link>
-                      </td>
-                      <td>{opportunity.company.category ?? "—"}</td>
-                      <td>{opportunity.company.city ?? "—"}</td>
-                      <td>{opportunity.company.rating?.toFixed(1) ?? "—"}</td>
-                      <td>{opportunity.company.reviewsCount ?? "—"}</td>
-                      <td>
-                        {opportunity.company.websiteUrl ? (
-                          <span className="badge badge-green">Sim</span>
-                        ) : (
-                          <span className="badge badge-red">Não</span>
-                        )}
-                      </td>
-                      <td>
-                        <ScoreBadge score={opportunity.score} />
-                      </td>
-                      <td>
-                        <PriorityBadge priority={opportunity.priority} />
-                      </td>
-                      <td>
-                        <ServiceBadge service={opportunity.recommendedService} />
-                      </td>
-                      <td>
-                        <OpportunityStatusBadge status={opportunity.status} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <Pagination
-              page={data.page}
-              totalPages={data.totalPages}
-              total={data.total}
-              onPageChange={setPage}
-            />
-          </>
+      {searchId ? <div className="context-banner"><Target size={16} /><span>Exibindo oportunidades de uma pesquisa específica.</span><button type="button" onClick={() => { const next = new URLSearchParams(searchParams); next.delete("searchId"); setSearchParams(next); }}>Ver todas</button></div> : null}
+      {actionError ? <div className="alert-error" role="alert">{actionError}</div> : null}
+      {hermesNotice ? <div className="context-banner"><Bot size={16} /><span>{hermesNotice}</span><Link to="/app/approvals">Revisar no Hermes</Link></div> : null}
+
+      <OpportunityFilters values={filters} active={filtersActive} onChange={setFilter} onClear={clearFilters} />
+
+      <section className="card opportunities-card">
+        <div className="card-header companies-card-header"><div><h2>Lista priorizada</h2><p className="muted small">{data ? `${data.total.toLocaleString("pt-BR")} resultados` : "Atualizando oportunidades..."}</p></div>{opportunitiesQuery.isFetching && !opportunitiesQuery.isLoading ? <span className="sync-label"><span className="spinner spinner-sm" /> Atualizando</span> : null}</div>
+        {opportunitiesQuery.isLoading ? <LoadingState /> : opportunitiesQuery.isError ? <ErrorState message={apiErrorMessage(opportunitiesQuery.error)} onRetry={() => void opportunitiesQuery.refetch()} /> : !data || data.items.length === 0 ? <EmptyState title="Nenhuma oportunidade encontrada" description={filtersActive ? "Ajuste os filtros para ampliar os resultados." : "Execute uma pesquisa para encontrar novas oportunidades."} action={filtersActive ? <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button> : <Link className="btn btn-primary btn-sm" to="/app/searches/new">Nova pesquisa</Link>} /> : (
+          <><div className="table-wrap"><table className="table opportunities-table"><thead><tr><th><span className="sr-only">Favorita</span></th><th>Empresa</th><th>Potencial</th><th>Recomendação</th><th>Contato e presença</th><th>Etapa</th><th><span className="sr-only">Abrir</span></th></tr></thead><tbody>{data.items.map((opportunity) => {
+            const isFavoriting = favoriteMutation.isPending && favoriteMutation.variables === opportunity.id;
+            return <tr key={opportunity.id}>
+              <td><button type="button" className={opportunity.favorite ? "favorite-button active" : "favorite-button"} aria-label={opportunity.favorite ? `Remover ${opportunity.company.name} dos favoritos` : `Favoritar ${opportunity.company.name}`} disabled={isFavoriting} onClick={() => favoriteMutation.mutate(opportunity.id)}><Star size={16} fill={opportunity.favorite ? "currentColor" : "none"} /></button></td>
+              <td><div className="opportunity-company-cell"><div className="company-avatar company-avatar-lg" aria-hidden="true">{opportunity.company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</div><div><Link className="row-link opportunity-company-name" to={`/app/companies/${opportunity.companyId}`}>{opportunity.company.name}</Link><span>{opportunity.company.category ?? "Segmento não informado"}</span><small title={formatOpportunityLocation(opportunity)}><MapPin size={12} /> {opportunity.company.district ?? "Bairro não informado"} · {opportunity.company.city ?? "Cidade não informada"}</small></div></div></td>
+              <td><div className="potential-cell"><ScoreBadge score={opportunity.score} /><PriorityBadge priority={opportunity.priority} /><ConfidenceBadge confidence={opportunity.scoreConfidence} label="" /></div></td>
+              <td><div className="recommendation-cell"><ServiceBadge service={opportunity.recommendedService} /><span>{formatCurrencyRange(opportunity.estimatedTicketMin, opportunity.estimatedTicketMax)}</span><small title={getPrimaryRecommendationReason(opportunity)}>{getPrimaryRecommendationReason(opportunity)}</small></div></td>
+              <td><div className="presence-cell"><span className={opportunity.company.websiteUrl ? "presence-item ok" : "presence-item opportunity"}><Globe2 size={14} /> {opportunity.company.websiteUrl ? "Com site" : "Sem site"}</span>{opportunity.company.phone ? <a href={`tel:${opportunity.company.phone}`}><Phone size={13} /> {opportunity.company.phone}</a> : null}{opportunity.company.email ? <a href={`mailto:${opportunity.company.email}`}><Mail size={13} /> {opportunity.company.email}</a> : null}</div></td>
+              <td><button type="button" className="btn btn-sm" onClick={() => setSelectedOpportunity(opportunity)}>{OPPORTUNITY_STATUS_LABELS[opportunity.status]}</button></td>
+              <td><div className="inline-actions"><button type="button" className="table-open-button" title="Analisar com Hermes" aria-label={`Analisar ${opportunity.company.name} com Hermes`} disabled={analyzeWithHermes.isPending && analyzeWithHermes.variables === opportunity.id} onClick={() => analyzeWithHermes.mutate(opportunity.id, { onSuccess: () => { setActionError(null); setHermesNotice(`Abordagem para ${opportunity.company.name} aguardando sua aprovação.`); }, onError: (error) => setActionError(apiErrorMessage(error)) })}>{analyzeWithHermes.isPending && analyzeWithHermes.variables === opportunity.id ? <span className="spinner spinner-sm" /> : <Bot size={16} />}</button><Link className="table-open-button" to={`/app/companies/${opportunity.companyId}`} aria-label={`Abrir detalhes de ${opportunity.company.name}`}><ArrowUpRight size={16} /></Link></div></td>
+            </tr>;
+          })}</tbody></table></div><Pagination page={data.page} totalPages={data.totalPages} total={data.total} onPageChange={setPage} /></>
         )}
-      </div>
+      </section>
+      <StatusTransitionDialog open={selectedOpportunity !== null} opportunity={selectedOpportunity} onClose={() => setSelectedOpportunity(null)} />
     </main>
   );
 }

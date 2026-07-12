@@ -24,25 +24,92 @@ export class CompanyService {
     organizationId: string,
     query: ListCompaniesQuery
   ): Promise<PaginatedDTO<CompanyDTO>> {
+    const name = query.name ?? query.search;
+    const collectedAt: Prisma.DateTimeNullableFilter = {
+      ...(query.collectedFrom ? { gte: query.collectedFrom } : {}),
+      ...(query.collectedTo ? { lte: query.collectedTo } : {})
+    };
     const where: Prisma.CompanyWhereInput = {
       organizationId,
-      ...(query.search
-        ? { name: { contains: query.search, mode: "insensitive" } }
+      ...(name
+        ? { name: { contains: name, mode: "insensitive" } }
         : {}),
       ...(query.city ? { city: { equals: query.city, mode: "insensitive" } } : {}),
+      ...(query.district
+        ? { district: { equals: query.district, mode: "insensitive" } }
+        : {}),
       ...(query.state ? { state: { equals: query.state, mode: "insensitive" } } : {}),
       ...(query.category
         ? { category: { contains: query.category, mode: "insensitive" } }
         : {}),
+      ...(query.subCategory
+        ? { subCategory: { contains: query.subCategory, mode: "insensitive" } }
+        : {}),
+      ...(query.hasPhone === true ? { phone: { not: null } } : {}),
+      ...(query.hasPhone === false ? { phone: null } : {}),
+      ...(query.hasWhatsapp === true ? { whatsapp: { not: null } } : {}),
+      ...(query.hasWhatsapp === false ? { whatsapp: null } : {}),
       ...(query.hasWebsite === true ? { websiteUrl: { not: null } } : {}),
       ...(query.hasWebsite === false ? { websiteUrl: null } : {}),
-      ...(query.searchId ? { searches: { some: { searchId: query.searchId } } } : {})
+      ...(query.hasInstagram === true ? { instagramUrl: { not: null } } : {}),
+      ...(query.hasInstagram === false ? { instagramUrl: null } : {}),
+      ...(query.minRating !== undefined ? { rating: { gte: query.minRating } } : {}),
+      ...(query.minReviews !== undefined
+        ? { reviewsCount: { gte: query.minReviews } }
+        : {}),
+      ...(query.source
+        ? {
+            OR: [
+              {
+                externalMappings: {
+                  some: {
+                    provider: { equals: query.source, mode: "insensitive" }
+                  }
+                }
+              },
+              {
+                externalMappings: { none: {} },
+                externalProvider: {
+                  equals: query.source,
+                  mode: "insensitive"
+                }
+              }
+            ]
+          }
+        : {}),
+      ...(query.businessStatus ? { businessStatus: query.businessStatus } : {}),
+      ...(query.analyzed === true ? { lastAnalyzedAt: { not: null } } : {}),
+      ...(query.analyzed === false ? { lastAnalyzedAt: null } : {}),
+      ...(query.searchId || query.dataSource || Object.keys(collectedAt).length > 0
+        ? {
+            searches: {
+              some: {
+                ...(query.searchId ? { searchId: query.searchId } : {}),
+                search: {
+                  ...(query.dataSource ? { dataSource: query.dataSource } : {}),
+                  ...(Object.keys(collectedAt).length > 0
+                    ? { collectedAt }
+                    : {})
+                }
+              }
+            }
+          }
+        : {})
     };
+
+    const orderBy: Prisma.CompanyOrderByWithRelationInput =
+      query.sortBy === "name"
+        ? { name: query.sortOrder }
+        : query.sortBy === "rating"
+          ? { rating: { sort: query.sortOrder, nulls: "last" } }
+          : query.sortBy === "reviewsCount"
+            ? { reviewsCount: { sort: query.sortOrder, nulls: "last" } }
+            : { createdAt: query.sortOrder };
 
     const [rows, total] = await Promise.all([
       this.prisma.company.findMany({
         where,
-        orderBy: { createdAt: "desc" },
+        orderBy,
         ...skipTake(query.page, query.perPage)
       }),
       this.prisma.company.count({ where })
