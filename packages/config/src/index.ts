@@ -43,6 +43,10 @@ const envSchema = z.object({
   AI_PROVIDER: z.enum(["system", "mock", "openai"]).default("system"),
   OPENAI_API_KEY: z.string().optional().default(""),
   OPENAI_MODEL: z.string().optional().default("gpt-4o-mini"),
+  QWEN_API_KEY: z.string().optional().default(""),
+  QWEN_MODEL: z.string().optional().default("qwen/qwen3-32b"),
+  QWEN_BASE_URL: z.string().url().default("https://openrouter.ai/api/v1/chat/completions"),
+  QWEN_TIMEOUT_MS: z.coerce.number().int().positive().default(12_000),
 
   WEB_URL: z.string().default("http://localhost:5173"),
   API_URL: z.string().default("http://localhost:3333"),
