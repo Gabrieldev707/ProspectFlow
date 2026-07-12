@@ -1,0 +1,94 @@
+import {
+  hermesContactDecisionSchema,
+  type HermesApprovalDTO,
+  type HermesContactDecisionDTO
+} from "@prospectflow/shared";
+
+type ApprovalRecord = {
+  id: string;
+  decisionId: string;
+  opportunityId: string;
+  companyId: string;
+  actionType: string;
+  summary: string;
+  riskLevel: string;
+  status: string;
+  payload: unknown;
+  createdAt: Date;
+  expiresAt: Date | null;
+  company: { name: string; phone: string | null; whatsapp: string | null; email: string | null; instagramUrl: string | null };
+  decision: {
+    id: string;
+    priority: string;
+    recommendedAction: string;
+    recommendedChannel: string;
+    recommendedService: string;
+    alternativeServices: string[];
+    suggestedPriceMin: { toNumber(): number } | null;
+    suggestedPriceMax: { toNumber(): number } | null;
+    priceConfidence: string | null;
+    priceAssumptions: string[];
+    approachTone: string;
+    mainArgument: string;
+    messageDraft: string;
+    followUpDraft: string | null;
+    risks: string[];
+    provider: string;
+    model: string | null;
+  };
+};
+
+function decisionFromPayload(payload: unknown): HermesContactDecisionDTO | null {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
+  const parsed = hermesContactDecisionSchema.safeParse((payload as Record<string, unknown>).decision);
+  return parsed.success ? parsed.data : null;
+}
+
+export function serializeHermesApproval(record: ApprovalRecord): HermesApprovalDTO {
+  const payloadDecision = decisionFromPayload(record.payload);
+  const decision: HermesContactDecisionDTO = payloadDecision ?? hermesContactDecisionSchema.parse({
+    opportunityId: record.opportunityId,
+    priority: record.decision.priority,
+    recommendedAction: record.decision.recommendedAction,
+    recommendedChannel: record.decision.recommendedChannel,
+    recommendedService: record.decision.recommendedService,
+    alternativeServices: record.decision.alternativeServices,
+    suggestedPriceRange: record.decision.suggestedPriceMin && record.decision.suggestedPriceMax ? {
+      min: record.decision.suggestedPriceMin.toNumber(),
+      max: record.decision.suggestedPriceMax.toNumber(),
+      currency: "BRL",
+      confidence: record.decision.priceConfidence ?? "LOW",
+      assumptions: record.decision.priceAssumptions
+    } : undefined,
+    approach: {
+      tone: record.decision.approachTone,
+      mainArgument: record.decision.mainArgument,
+      secondaryArguments: [],
+      cta: "Posso te mostrar uma ideia rápida?"
+    },
+    messageDraft: record.decision.messageDraft,
+    followUpDraft: record.decision.followUpDraft ?? undefined,
+    risks: record.decision.risks,
+    requiresApproval: true
+  });
+
+  return {
+    id: record.id,
+    decisionId: record.decisionId,
+    opportunityId: record.opportunityId,
+    companyId: record.companyId,
+    actionType: record.actionType as HermesApprovalDTO["actionType"],
+    summary: record.summary,
+    riskLevel: record.riskLevel as HermesApprovalDTO["riskLevel"],
+    status: record.status as HermesApprovalDTO["status"],
+    createdAt: record.createdAt.toISOString(),
+    expiresAt: record.expiresAt?.toISOString() ?? null,
+    company: record.company,
+    decision: {
+      ...decision,
+      id: record.decision.id,
+      provider: record.decision.provider,
+      model: record.decision.model
+    }
+  };
+}
