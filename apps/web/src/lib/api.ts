@@ -30,15 +30,30 @@ export const api = axios.create({
   timeout: 60_000
 });
 
-api.interceptors.request.use((config) => {
-  const session = getStoredSession();
-  if (session?.accessToken) {
-    config.headers.Authorization = `Bearer ${session.accessToken}`;
-  }
-  return config;
-});
-
 let refreshPromise: Promise<string | null> | null = null;
+
+export function shouldSkipTokenRefresh(url: string | undefined): boolean {
+  if (!url) return false;
+  return ["/auth/login", "/auth/register", "/auth/refresh", "/auth/logout"]
+    .some((route) => url.includes(route));
+}
+
+export function isAccessTokenStale(
+  token: string,
+  nowMs = Date.now(),
+  leewayMs = 30_000
+): boolean {
+  try {
+    const encodedPayload = token.split(".")[1];
+    if (!encodedPayload) return false;
+    const normalized = encodedPayload.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, "=");
+    const payload = JSON.parse(atob(padded)) as { exp?: unknown };
+    return typeof payload.exp === "number" && payload.exp * 1_000 <= nowMs + leewayMs;
+  } catch {
+    return false;
+  }
+}
 
 async function tryRefresh(): Promise<string | null> {
   const session = getStoredSession();
@@ -56,6 +71,29 @@ async function tryRefresh(): Promise<string | null> {
   }
 }
 
+async function refreshAccessToken(): Promise<string | null> {
+  refreshPromise = refreshPromise ?? tryRefresh();
+  try {
+    return await refreshPromise;
+  } finally {
+    refreshPromise = null;
+  }
+}
+
+api.interceptors.request.use(async (config) => {
+  const session = getStoredSession();
+  if (!session?.accessToken) return config;
+
+  const accessToken =
+    !shouldSkipTokenRefresh(config.url) && isAccessTokenStale(session.accessToken)
+      ? await refreshAccessToken()
+      : session.accessToken;
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return config;
+});
+
 api.interceptors.response.use(
   (response) => response,
   async (error: AxiosError) => {
@@ -67,12 +105,10 @@ api.interceptors.response.use(
       error.response?.status === 401 &&
       original &&
       !original._retried &&
-      !original.url?.includes("/auth/")
+      !shouldSkipTokenRefresh(original.url)
     ) {
       original._retried = true;
-      refreshPromise = refreshPromise ?? tryRefresh();
-      const newToken = await refreshPromise;
-      refreshPromise = null;
+      const newToken = await refreshAccessToken();
 
       if (newToken) {
         original.headers.Authorization = `Bearer ${newToken}`;

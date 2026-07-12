@@ -246,6 +246,7 @@ export function SearchesPage() {
                       ? Math.round((item.processedCompanies / item.totalCompanies) * 100)
                       : item.status === SearchStatus.COMPLETED ? 100 : 0;
                     const isActing = actionMutation.isPending && actionMutation.variables?.id === item.id;
+                    const isRadarSearch = item.name.startsWith("Radar:");
 
                     return (
                       <tr key={item.id}>
@@ -274,13 +275,13 @@ export function SearchesPage() {
                         <td className="muted">{formatDate(item.createdAt)}</td>
                         <td>
                           <div className="inline-actions search-actions">
-                            {(item.status === SearchStatus.DRAFT || item.status === SearchStatus.COMPLETED) ? (
+                            {!isRadarSearch && (item.status === SearchStatus.DRAFT || item.status === SearchStatus.COMPLETED) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Executar ${item.name}`} title="Executar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "run" })}><Play size={15} /></button>
                             ) : null}
                             {(item.status === SearchStatus.QUEUED || item.status === SearchStatus.RUNNING) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Cancelar ${item.name}`} title="Cancelar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "cancel" })}><XCircle size={15} /></button>
                             ) : null}
-                            {(item.status === SearchStatus.FAILED || item.status === SearchStatus.CANCELLED) ? (
+                            {!isRadarSearch && (item.status === SearchStatus.FAILED || item.status === SearchStatus.CANCELLED) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Reprocessar ${item.name}`} title="Reprocessar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "retry" })}><RotateCcw size={15} /></button>
                             ) : null}
                             {item.status !== SearchStatus.RUNNING && item.status !== SearchStatus.QUEUED ? (

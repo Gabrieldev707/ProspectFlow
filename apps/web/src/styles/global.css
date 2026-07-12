@@ -4381,6 +4381,7 @@ p { margin: 0; }
 }
 
 .radar-filter-heading { padding: 18px 20px; border-bottom: 1px solid var(--border); background: linear-gradient(110deg, #fff, #f8fbff); }
+.radar-filter-actions { flex-wrap: wrap; justify-content: flex-end; }
 .radar-filter-heading > div,
 .radar-section-heading > div,
 .radar-companies-header > div:first-child { display: flex; align-items: center; gap: 11px; }
@@ -4569,6 +4570,8 @@ p { margin: 0; }
   .radar-section-heading,
   .radar-phase2-action,
   .radar-companies-header { align-items: flex-start; flex-direction: column; }
+  .radar-filter-actions { width: 100%; align-items: stretch !important; flex-direction: column; }
+  .radar-filter-actions .btn { width: 100%; }
   .radar-filter-grid,
   .radar-opportunity-grid,
   .radar-contact-grid { grid-template-columns: 1fr; }

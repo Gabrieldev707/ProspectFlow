@@ -100,6 +100,7 @@ describe("processRadarScan", () => {
       orderBy: { category: "asc" }
     });
     expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.runToken === data.runToken)).toBe(true);
     expect(rows.every((row) => row.websitesNotFoundAfterSearch === 0)).toBe(true);
     expect(
       rows.every(

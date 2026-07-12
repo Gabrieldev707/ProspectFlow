@@ -136,11 +136,11 @@ export function SettingsPage() {
   });
 
   const transactionsQuery = useQuery({
-    queryKey: ["credit-transactions", page],
+    queryKey: ["credit-transactions", page, transactionType],
     queryFn: async () =>
       (
         await api.get<PaginatedDTO<CreditTransactionDTO>>("/credits/transactions", {
-          params: { page, perPage: 15 }
+          params: { page, perPage: 15, ...(transactionType ? { type: transactionType } : {}) }
         })
       ).data,
     enabled: activeTab === "credits"
@@ -169,10 +169,8 @@ export function SettingsPage() {
     onError: (error) => setHermesError(apiErrorMessage(error))
   });
   const creditData = transactionsQuery.data;
-  const visibleTransactions = (creditData?.items ?? []).filter((transaction) =>
-    transactionType ? transaction.type === transactionType : true
-  );
-  const pageConsumption = (creditData?.items ?? [])
+  const visibleTransactions = creditData?.items ?? [];
+  const pageConsumption = visibleTransactions
     .filter((transaction) => transaction.type === "DEBIT")
     .reduce((sum, transaction) => sum + transaction.amount, 0);
   const credits = creditsQuery.data?.credits ?? organization?.credits ?? 0;
@@ -441,7 +439,7 @@ export function SettingsPage() {
               </div>
 
               <div className="card credit-history-card">
-                <div className="card-header settings-heading-row"><div><h3>Extrato de créditos</h3><p className="muted small">Entradas, consumos e estornos</p></div><select className="select credit-type-filter" aria-label="Filtrar tipo de transação" value={transactionType} onChange={(event) => setTransactionType(event.target.value)}><option value="">Todos os tipos</option><option value="CREDIT">Créditos</option><option value="DEBIT">Consumos</option><option value="REFUND">Estornos</option></select></div>
+                <div className="card-header settings-heading-row"><div><h3>Extrato de créditos</h3><p className="muted small">Entradas, consumos e estornos</p></div><select className="select credit-type-filter" aria-label="Filtrar tipo de transação" value={transactionType} onChange={(event) => { setTransactionType(event.target.value); setPage(1); }}><option value="">Todos os tipos</option><option value="CREDIT">Créditos</option><option value="DEBIT">Consumos</option><option value="REFUND">Estornos</option></select></div>
                 {transactionsQuery.isLoading ? <LoadingState /> : transactionsQuery.isError ? (
                   <ErrorState message={apiErrorMessage(transactionsQuery.error)} onRetry={() => void transactionsQuery.refetch()} />
                 ) : !creditData || visibleTransactions.length === 0 ? (

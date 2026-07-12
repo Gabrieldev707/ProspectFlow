@@ -100,7 +100,16 @@ function canAutoPromote(evidence: {
   ) {
     return true;
   }
-  if (evidence.confidence !== ConfidenceLevel.HIGH) return false;
+  const trustedProviderContact =
+    evidence.confidence === ConfidenceLevel.MEDIUM &&
+    (evidence.source === EvidenceSource.GEOAPIFY ||
+      evidence.source === EvidenceSource.GOOGLE_PLACES) &&
+    evidence.extractionMethod === ExtractionMethod.API &&
+    (evidence.field === EvidenceField.PHONE ||
+      evidence.field === EvidenceField.WHATSAPP ||
+      evidence.field === EvidenceField.EMAIL ||
+      evidence.field === EvidenceField.INSTAGRAM);
+  if (evidence.confidence !== ConfidenceLevel.HIGH && !trustedProviderContact) return false;
 
   if (evidence.source === EvidenceSource.SERPER) {
     return evidence.field === EvidenceField.WEBSITE && (evidence.matchScore ?? 0) >= 70;

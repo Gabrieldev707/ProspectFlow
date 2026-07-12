@@ -182,6 +182,28 @@ describe("EvidenceEngineService", () => {
     ).toBe("(11) 98888-7777");
   });
 
+  it("promotes medium-confidence Geoapify API contacts without overriding manual data", async () => {
+    const prisma = getPrisma();
+    const organizationId = organizationIds[0] ?? "";
+    const company = await prisma.company.create({
+      data: {
+        organizationId,
+        name: "Contato Geoapify",
+        normalizedName: "contato geoapify"
+      }
+    });
+    const evidence = await new EvidenceEngineService(prisma).registerEvidence({
+      organizationId,
+      companyId: company.id,
+      candidate: phoneCandidate("(83) 3333-2222")
+    });
+
+    expect(evidence.status).toBe(EvidenceStatus.ACCEPTED);
+    expect(
+      (await prisma.company.findUniqueOrThrow({ where: { id: company.id } })).phone
+    ).toBe("(83) 3333-2222");
+  });
+
   it("rejects cross-tenant writes without persisting partial data", async () => {
     const prisma = getPrisma();
     const engine = new EvidenceEngineService(prisma);

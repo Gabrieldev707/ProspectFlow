@@ -204,6 +204,16 @@ export class SearchService {
     }
 
     return this.prisma.$transaction(async (transaction) => {
+      const providerMetadata =
+        typeof search.providerMetadata === "object" &&
+        search.providerMetadata !== null &&
+        !Array.isArray(search.providerMetadata)
+          ? search.providerMetadata
+          : {};
+      const marketOpportunityId =
+        typeof providerMetadata.marketOpportunityId === "string"
+          ? providerMetadata.marketOpportunityId
+          : null;
       const linkedCompanies = await transaction.searchCompany.findMany({
         where: { searchId: search.id },
         select: {
@@ -229,6 +239,11 @@ export class SearchService {
           ]
         }
       });
+      if (marketOpportunityId) {
+        await transaction.marketOpportunity.deleteMany({
+          where: { id: marketOpportunityId, organizationId }
+        });
+      }
 
       // SearchCompany is removed by the database cascade. After that, companies
       // without another search are exclusive to this search and can be safely

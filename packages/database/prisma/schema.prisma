@@ -509,6 +509,7 @@ model CompanyEvidence {
 model MarketOpportunity {
   id                          String          @id @default(cuid())
   organizationId              String
+  runToken                    String?
   city                        String
   category                    String
   companiesFound              Int
@@ -534,6 +535,7 @@ model MarketOpportunity {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, city, opportunityScore(sort: Desc)])
+  @@index([organizationId, runToken])
   @@map("market_opportunities")
 }
 

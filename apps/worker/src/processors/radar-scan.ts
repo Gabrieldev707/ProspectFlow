@@ -89,6 +89,7 @@ export async function processRadarScan(
     const marketOpportunity = await prisma.marketOpportunity.create({
       data: {
         organizationId: data.organizationId,
+        runToken: data.runToken,
         city: data.city,
         category,
         ...metrics,
@@ -196,6 +197,11 @@ export async function processRadarScan(
               normalizedName: normalizeName(external.name),
               category: external.category,
               subCategory: external.subCategory,
+              phone: external.phone,
+              whatsapp: external.whatsapp,
+              email: external.email,
+              instagramUrl: external.instagramUrl,
+              websiteUrl: external.websiteUrl,
               facebookUrl: external.facebookUrl,
               linkedinUrl: external.linkedinUrl,
               googleMapsUrl: external.googleMapsUrl,
@@ -223,6 +229,11 @@ export async function processRadarScan(
               normalizedName: normalizeName(external.name),
               category: external.category ?? undefined,
               subCategory: external.subCategory ?? undefined,
+              phone: external.phone ?? undefined,
+              whatsapp: external.whatsapp ?? undefined,
+              email: external.email ?? undefined,
+              instagramUrl: external.instagramUrl ?? undefined,
+              websiteUrl: external.websiteUrl ?? undefined,
               enrichmentStatus: "PENDING"
             }
           }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DataEnrichInput, MarketRadarScanInput } from "@prospectflow/shared";
 import {
+  clearMarketRadarHistory,
   enrichCompany,
   getMarketRadarJobStatus,
   listCompanyEvidence,
@@ -64,17 +65,34 @@ export function useStartRadarScan() {
   });
 }
 
-export function useRadarCompanies(city: string, categories: string[], enabled: boolean) {
+export function useRadarCompanies(runToken: string | null, enabled: boolean) {
   return useQuery({
-    queryKey: queryKeys.radar.companies(city, categories),
-    queryFn: () => listRadarCompanies(city, categories),
-    enabled: enabled && Boolean(city) && categories.length > 0,
+    queryKey: queryKeys.radar.companies(runToken ?? ""),
+    queryFn: () => listRadarCompanies(runToken!),
+    enabled: enabled && Boolean(runToken),
     staleTime: 0,
     refetchInterval: (query) => {
-      const companies = query.state.data ?? [];
-      return enabled && (companies.length === 0 || companies.some(({ company }) => company.enrichmentStatus === "PENDING"))
+      const status = query.state.data?.status;
+      return enabled && status !== "COMPLETED" && status !== "FAILED"
         ? 4_000
         : false;
+    }
+  });
+}
+
+export function useClearRadarHistory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationKey: ["radar-clear-history"],
+    mutationFn: clearMarketRadarHistory,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: queryKeys.radar.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.companies.all }),
+        queryClient.invalidateQueries({ queryKey: queryKeys.opportunities.all }),
+        queryClient.invalidateQueries({ queryKey: ["searches"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+      ]);
     }
   });
 }

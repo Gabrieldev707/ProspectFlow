@@ -8,15 +8,18 @@ import {
   Phone,
   Radar,
   Search,
-  Sparkles
+  Sparkles,
+  Trash2
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { CompanyDTO, MarketOpportunityDTO, MarketRadarScanInput } from "@prospectflow/shared";
 import { ConfidenceBadge } from "../components/ConfidenceBadge.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { RadarEvidenceDrawer } from "../components/RadarEvidenceDrawer.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import {
   useEnrichCompany,
+  useClearRadarHistory,
   useRadarJobStatus,
   useRadarCompanies,
   useRadarResults,
@@ -90,32 +93,34 @@ export function RadarPage() {
   const [submittedInput, setSubmittedInput] = useState<MarketRadarScanInput | null>(null);
   const [radarQuery, setRadarQuery] = useState<RadarDiscoverQuery | null>(null);
   const [phase2Categories, setPhase2Categories] = useState<string[]>([]);
+  const [phase2RunToken, setPhase2RunToken] = useState<string | null>(null);
   const [selectedOpportunityIds, setSelectedOpportunityIds] = useState<Set<string>>(new Set());
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
   const [selectedCompany, setSelectedCompany] = useState<CompanyDTO | null>(null);
   const [batchEnriching, setBatchEnriching] = useState(false);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeScanPhase, setActiveScanPhase] = useState<1 | 2 | null>(null);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const categories = useMemo(() => parseCategories(categoryInput), [categoryInput]);
   const startScan = useStartRadarScan();
+  const clearRadarHistory = useClearRadarHistory();
   const enrichCompany = useEnrichCompany();
-  const radarCompaniesQuery = useRadarCompanies(
-    submittedInput?.city ?? "",
-    phase2Categories,
-    phase2Categories.length > 0
-  );
-  const deepProcessing = phase2Categories.length > 0 && (
-    radarCompaniesQuery.isLoading ||
-    (radarCompaniesQuery.data?.length ?? 0) === 0 ||
-    (radarCompaniesQuery.data ?? []).some(({ company }) => company.enrichmentStatus === "PENDING")
-  );
   const radarJobQuery = useRadarJobStatus(activeJobId);
   const radarJob = radarJobQuery.data;
   const scanFailed = radarJob?.status === "FAILED";
   const scanPending = Boolean(activeJobId) && (
     !radarJob || radarJob.status === "PENDING" || radarJob.status === "RUNNING"
+  );
+  const radarCompaniesQuery = useRadarCompanies(
+    phase2RunToken,
+    phase2Categories.length > 0 && Boolean(phase2RunToken)
+  );
+  const deepStatus = radarCompaniesQuery.data?.status;
+  const deepProcessing = phase2Categories.length > 0 && !scanFailed && (
+    radarCompaniesQuery.isLoading || deepStatus === undefined || deepStatus === "PENDING" || deepStatus === "RUNNING"
   );
   const radarResults = useRadarResults(
     radarQuery,
@@ -133,7 +138,12 @@ export function RadarPage() {
     : radarJobQuery.isError
       ? apiErrorMessage(radarJobQuery.error)
       : null;
-  const visibleError = error ?? scanError;
+  const deepError = deepStatus === "FAILED"
+    ? "O enriquecimento profundo encontrou uma falha. Tente novamente ou limpe esta execução."
+    : radarCompaniesQuery.isError
+      ? apiErrorMessage(radarCompaniesQuery.error)
+      : null;
+  const visibleError = error ?? scanError ?? deepError;
 
   const closeEvidence = useCallback(() => setSelectedCompany(null), []);
 
@@ -163,6 +173,7 @@ export function RadarPage() {
       return;
     }
     setError(null);
+    setCleanupMessage(null);
     setActiveJobId(null);
     setActiveScanPhase(1);
     const input = buildInput(categories, 0);
@@ -173,6 +184,7 @@ export function RadarPage() {
       setSubmittedInput(input);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
       setPhase2Categories([]);
+      setPhase2RunToken(null);
       setSelectedOpportunityIds(new Set());
       setSelectedCompanyIds(new Set());
     } catch (scanError) {
@@ -183,6 +195,7 @@ export function RadarPage() {
   const handlePhase2 = async () => {
     if (!submittedInput || selectedWinners.length === 0) return;
     setError(null);
+    setCleanupMessage(null);
     setActiveJobId(null);
     setActiveScanPhase(2);
     const input = { ...submittedInput, categories: selectedWinners, deepEnrichmentTopCategories: selectedWinners.length };
@@ -190,12 +203,35 @@ export function RadarPage() {
     try {
       const scan = await startScan.mutateAsync(input);
       setActiveJobId(scan.jobId);
+      setPhase2RunToken(scan.runToken);
       setSubmittedInput(input);
       setPhase2Categories(selectedWinners);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
       setSelectedCompanyIds(new Set());
     } catch (scanError) {
       setError(apiErrorMessage(scanError));
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setError(null);
+    try {
+      const result = await clearRadarHistory.mutateAsync();
+      setSubmittedInput(null);
+      setRadarQuery(null);
+      setPhase2Categories([]);
+      setPhase2RunToken(null);
+      setSelectedOpportunityIds(new Set());
+      setSelectedCompanyIds(new Set());
+      setActiveJobId(null);
+      setActiveScanPhase(null);
+      setCleanupOpen(false);
+      setCleanupMessage(
+        `${result.deletedSearches} pesquisa(s), ${result.deletedMarketOpportunities} KPI(s) e ${result.deletedCompanies} empresa(s) de teste removidos.`
+      );
+    } catch (cleanupError) {
+      setCleanupOpen(false);
+      setError(apiErrorMessage(cleanupError));
     }
   };
 
@@ -253,6 +289,7 @@ export function RadarPage() {
       </header>
 
       {visibleError ? <div className="alert-error radar-alert" role="alert"><AlertCircle size={18} /> {visibleError}</div> : null}
+      {cleanupMessage ? <div className="alert-success radar-alert" role="status"><CheckCircle2 size={18} /> {cleanupMessage}</div> : null}
 
       <section className="card radar-filter-card" aria-labelledby="radar-filter-title">
         <div className="radar-filter-heading">
@@ -260,7 +297,12 @@ export function RadarPage() {
             <span className="radar-step-number">1</span>
             <div><h2 id="radar-filter-title">Defina o mercado</h2><p>Separe segmentos por vírgula para compará-los na mesma região.</p></div>
           </div>
-          <span className="badge badge-blue">10–20 empresas por segmento</span>
+          <div className="radar-filter-actions">
+            <span className="badge badge-blue">10–20 empresas por segmento</span>
+            <button type="button" className="btn btn-sm btn-danger" disabled={scanPending || deepProcessing || clearRadarHistory.isPending} onClick={() => setCleanupOpen(true)}>
+              <Trash2 size={14} /> Limpar Radar e dados de teste
+            </button>
+          </div>
         </div>
         <div className="radar-filter-grid">
           <div className="field"><label htmlFor="radar-country">País</label><input id="radar-country" className="input" value={country} onChange={(event) => setCountry(event.target.value)} /></div>
@@ -365,11 +407,13 @@ export function RadarPage() {
             <LoadingState label="Preparando empresas vencedoras..." />
           ) : radarCompaniesQuery.isError ? (
             <ErrorState message={apiErrorMessage(radarCompaniesQuery.error)} onRetry={() => void radarCompaniesQuery.refetch()} />
-          ) : (radarCompaniesQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="Worker preparando os leads" description="As empresas aparecerão automaticamente assim que as categorias vencedoras forem persistidas no CRM." />
+          ) : deepStatus === "FAILED" ? (
+            <ErrorState message={deepError ?? "O enriquecimento profundo falhou."} onRetry={() => void handlePhase2()} />
+          ) : (radarCompaniesQuery.data?.items.length ?? 0) === 0 ? (
+            <EmptyState title={deepProcessing ? "Worker preparando os leads" : "Nenhuma empresa encontrada nesta execução"} description={deepProcessing ? "As empresas aparecerão automaticamente assim que a pesquisa profunda for persistida." : "Tente outra categoria ou aumente o raio da busca."} />
           ) : (
             <div className="radar-company-list">
-              {radarCompaniesQuery.data?.map(({ company, radarCategory }) => {
+              {radarCompaniesQuery.data?.items.map(({ company, radarCategory }) => {
                 const opportunity = categoryScore(radarCategory, opportunities);
                 return (
                   <article key={company.id} className="radar-company-row">
@@ -388,6 +432,16 @@ export function RadarPage() {
       ) : null}
 
       <RadarEvidenceDrawer company={selectedCompany} onClose={closeEvidence} />
+      <ConfirmDialog
+        open={cleanupOpen}
+        title="Limpar histórico do Radar?"
+        description="Isso removerá pesquisas do Radar, pesquisas de demonstração, KPIs de mercado e empresas que não pertencem a nenhuma pesquisa real. Dados compartilhados e contatos manuais serão preservados."
+        confirmLabel="Limpar dados do Radar"
+        tone="danger"
+        loading={clearRadarHistory.isPending}
+        onClose={() => setCleanupOpen(false)}
+        onConfirm={() => void handleClearHistory()}
+      />
     </main>
   );
 }

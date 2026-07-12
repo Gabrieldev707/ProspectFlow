@@ -13,3 +13,7 @@ Thumbs.db
 .claude/settings.local.json
 apps/web/dist/
 packages/database/prisma/*.db
+.tmp-*
+.inspect-*.ts
+.radar-*.ts
+.radar-*.mjs
