@@ -1,6 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Building2,
+  Bot,
   Check,
   CircleUserRound,
   Coins,
@@ -24,6 +25,8 @@ import {
   RESPONSIBLE_USE_NOTICE,
   type CreditsSummaryDTO,
   type CreditTransactionDTO,
+  type HermesDraftHealthDTO,
+  type HermesDraftRuntimeDTO,
   type PaginatedDTO
 } from "@prospectflow/shared";
 import { Pagination } from "../components/Pagination.js";
@@ -61,6 +64,7 @@ interface RuntimeSettingsDTO {
     model: string | null;
     configured: boolean;
   };
+  hermes: HermesDraftRuntimeDTO;
   limits: {
     maxSearchResults: number;
     placesTimeoutMs: number;
@@ -104,6 +108,7 @@ function aiProviderLabel(provider: RuntimeSettingsDTO["ai"]["provider"]): string
 export function SettingsPage() {
   const { user, organization, logout } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<SettingsTab>("general");
   const [page, setPage] = useState(1);
   const [transactionType, setTransactionType] = useState("");
@@ -116,6 +121,8 @@ export function SettingsPage() {
   const [selectedTransaction, setSelectedTransaction] =
     useState<CreditTransactionDTO | null>(null);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [hermesFeedback, setHermesFeedback] = useState<HermesDraftHealthDTO | null>(null);
+  const [hermesError, setHermesError] = useState<string | null>(null);
 
   const runtimeQuery = useQuery({
     queryKey: ["settings", "runtime"],
@@ -140,6 +147,27 @@ export function SettingsPage() {
   });
 
   const runtime = runtimeQuery.data;
+  const updateHermesProvider = useMutation({
+    mutationFn: async (provider: HermesDraftRuntimeDTO["provider"]) =>
+      (await api.post<HermesDraftRuntimeDTO>("/settings/hermes", { provider })).data,
+    onSuccess: (hermes) => {
+      setHermesError(null);
+      setHermesFeedback(null);
+      queryClient.setQueryData<RuntimeSettingsDTO>(["settings", "runtime"], (current) =>
+        current ? { ...current, hermes } : current
+      );
+    },
+    onError: (error) => setHermesError(apiErrorMessage(error))
+  });
+  const testHermesProvider = useMutation({
+    mutationFn: async () =>
+      (await api.post<HermesDraftHealthDTO>("/settings/hermes/test")).data,
+    onSuccess: (health) => {
+      setHermesError(null);
+      setHermesFeedback(health);
+    },
+    onError: (error) => setHermesError(apiErrorMessage(error))
+  });
   const creditData = transactionsQuery.data;
   const visibleTransactions = (creditData?.items ?? []).filter((transaction) =>
     transactionType ? transaction.type === transactionType : true
@@ -351,6 +379,38 @@ export function SettingsPage() {
                     <div className="integration-meta"><span>Modelo</span><strong>{runtime.ai.model ?? "Regras e templates internos"}</strong></div>
                     <p className="integration-note">{runtime.ai.configured ? "Geração de conteúdo disponível." : "Configure a credencial do provider no servidor."}</p>
                     <button type="button" className="integration-detail-button" onClick={() => setIntegrationDetail("ai")}><Eye size={14} /> Ver detalhes</button>
+                  </article>
+
+                  <article className="integration-card hermes-integration-card">
+                    <div className="integration-logo integration-logo-hermes"><Bot size={21} /></div>
+                    <div className="integration-card-heading"><div><h3>Redator Hermes</h3><p>Texto local com fallback determinístico</p></div><span className={runtime.hermes.configured ? "integration-status connected" : "integration-status attention"}>{runtime.hermes.configured ? "Configurado" : "Atenção"}</span></div>
+                    <div className="field hermes-provider-field">
+                      <label htmlFor="hermes-draft-provider">Modo de redação</label>
+                      <select
+                        id="hermes-draft-provider"
+                        className="select"
+                        value={runtime.hermes.provider}
+                        disabled={updateHermesProvider.isPending}
+                        onChange={(event) => updateHermesProvider.mutate(event.target.value as HermesDraftRuntimeDTO["provider"])}
+                      >
+                        <option value="system">Sistema determinístico</option>
+                        <option value="ollama">Ollama local</option>
+                        <option value="external" disabled={!runtime.hermes.externalEnabled}>API externa (opt-in)</option>
+                      </select>
+                    </div>
+                    <div className="integration-meta"><span>Modelo</span><strong>{runtime.hermes.model ?? "Templates locais"}</strong></div>
+                    <div className="integration-meta"><span>Fallback</span><strong>Sistema determinístico</strong></div>
+                    <p className="integration-note">O CRM continua operacional mesmo quando o redator selecionado estiver indisponível.</p>
+                    {hermesFeedback ? (
+                      <div className={hermesFeedback.healthy ? "hermes-health-result healthy" : "hermes-health-result fallback"} role="status">
+                        <strong>{hermesFeedback.healthy ? "Redator operacional" : "Fallback ativo"}</strong>
+                        <span>{hermesFeedback.message} · {hermesFeedback.latencyMs} ms</span>
+                      </div>
+                    ) : null}
+                    {hermesError ? <p className="field-error" role="alert">{hermesError}</p> : null}
+                    <button type="button" className="integration-detail-button" disabled={testHermesProvider.isPending || updateHermesProvider.isPending} onClick={() => testHermesProvider.mutate()}>
+                      <RefreshCw size={14} className={testHermesProvider.isPending ? "spin-icon" : ""} /> Testar redator local
+                    </button>
                   </article>
                 </div>
               ) : null}

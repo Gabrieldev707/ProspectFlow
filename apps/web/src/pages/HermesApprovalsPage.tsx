@@ -33,7 +33,12 @@ export function HermesApprovalsPage() {
           <span className="hermes-hero-icon"><Bot size={26} /></span>
           <div><span className="eyebrow">Agente assistivo · Human-in-the-Loop</span><h1>Hermes — Contatos Pendentes</h1><p>O Hermes prioriza e prepara. Você revisa, aprova e mantém o controle de cada contato.</p></div>
         </div>
-        <div className="hermes-safety-pill"><ShieldCheck size={16} /> Zero envio sem aprovação</div>
+        <div className="hermes-hero-panel">
+          <span className="hermes-hero-panel-icon"><ShieldCheck size={22} /></span>
+          <strong>Controle humano garantido</strong>
+          <p>Nenhuma mensagem sai sem a sua aprovação explícita.</p>
+          <div className="hermes-safety-pill"><CheckCircle2 size={14} /> Zero envio automático</div>
+        </div>
       </header>
 
       <section className="hermes-metrics" aria-label="Resumo das aprovações Hermes">

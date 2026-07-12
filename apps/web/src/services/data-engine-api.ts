@@ -5,6 +5,7 @@ import type {
   DataEnrichInput,
   ListEvidenceQuery,
   MarketOpportunityDTO,
+  MarketRadarJobStatusDTO,
   MarketRadarScanInput,
   PaginatedDTO,
   SearchDTO
@@ -46,6 +47,14 @@ export async function startMarketRadarScan(
 ): Promise<RadarScanResponse> {
   return (
     await api.post<RadarScanResponse>("/data/market-radar/scan", input)
+  ).data;
+}
+
+export async function getMarketRadarJobStatus(
+  jobId: string
+): Promise<MarketRadarJobStatusDTO> {
+  return (
+    await api.get<MarketRadarJobStatusDTO>(`/data/market-radar/jobs/${jobId}`)
   ).data;
 }
 

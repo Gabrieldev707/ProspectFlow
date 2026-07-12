@@ -57,6 +57,10 @@ export const marketRadarScanSchema = z.object({
 });
 export type MarketRadarScanInput = z.infer<typeof marketRadarScanSchema>;
 
+export const marketRadarJobParamsSchema = z.object({
+  jobId: z.string().trim().min(1).max(240)
+});
+
 export const marketRadarResultsQuerySchema = z.object({
   city: z.string().trim().min(2).max(120),
   categories: z

@@ -79,6 +79,30 @@ export const hermesRejectActionSchema = z.object({
 });
 export type HermesRejectActionInput = z.infer<typeof hermesRejectActionSchema>;
 
+export const hermesDraftSettingsSchema = z.object({
+  provider: z.enum(["system", "ollama", "external"])
+});
+export type HermesDraftSettingsInput = z.infer<typeof hermesDraftSettingsSchema>;
+
+export interface HermesDraftRuntimeDTO {
+  provider: "system" | "ollama" | "external";
+  model: string | null;
+  configured: boolean;
+  fallbackProvider: "system";
+  externalEnabled: boolean;
+  externalDailyLimit: number;
+}
+
+export interface HermesDraftHealthDTO {
+  provider: "SYSTEM" | "OLLAMA" | "EXTERNAL";
+  healthy: boolean;
+  model: string | null;
+  latencyMs: number;
+  circuitOpen: boolean;
+  message: string;
+  fallbackOperational: true;
+}
+
 export interface HermesApprovalDTO {
   id: string;
   decisionId: string;
@@ -101,5 +125,9 @@ export interface HermesApprovalDTO {
     id: string;
     provider: string;
     model: string | null;
+    draftFallbackUsed: boolean;
+    draftLatencyMs: number | null;
+    draftPromptVersion: string;
+    draftErrorCode: string | null;
   };
 }

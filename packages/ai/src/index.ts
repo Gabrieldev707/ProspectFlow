@@ -5,3 +5,8 @@ export * from "./prompts.js";
 export * from "./hermes/context-builder.js";
 export * from "./hermes/decision-engine.js";
 export * from "./hermes/qwen-adapter.js";
+export * from "./hermes/draft-provider.js";
+export * from "./hermes/ollama-provider.js";
+export * from "./hermes/draft-gateway.js";
+export * from "./hermes/draft-factory.js";
+export * from "./hermes/evaluation.js";

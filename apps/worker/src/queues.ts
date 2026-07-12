@@ -21,6 +21,10 @@ import { getRedisConnection } from "./lib/redis.js";
 
 const queues = new Map<QueueName, Queue>();
 
+export function safeJobId(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "_");
+}
+
 export function getQueue(name: QueueName): Queue {
   let queue = queues.get(name);
   if (!queue) {
@@ -47,7 +51,7 @@ export async function enqueueEnrichmentBulk(
       name: "enrich",
       data,
       opts: {
-        jobId: `enrich_${data.searchId}_${data.companyId}_${data.runToken ?? Date.now()}`
+        jobId: safeJobId(`enrich_${data.searchId}_${data.companyId}_${data.runToken ?? Date.now()}`)
       }
     }))
   );
@@ -57,17 +61,17 @@ export async function enqueueWebsiteAnalysis(
   data: WebsiteAnalysisJobData
 ): Promise<void> {
   await getQueue(QUEUES.WEBSITE_ANALYSIS).add("analyze", data, {
-    jobId: `website_${data.searchId ?? "manual"}_${data.companyId}_${
+    jobId: safeJobId(`website_${data.searchId ?? "manual"}_${data.companyId}_${
       data.runToken ?? Date.now()
-    }_${data.fallbackAttempted ? "fallback" : "initial"}`
+    }_${data.fallbackAttempted ? "fallback" : "initial"}`)
   });
 }
 
 export async function enqueueScoring(data: OpportunityScoringJobData): Promise<void> {
   await getQueue(QUEUES.OPPORTUNITY_SCORING).add("score", data, {
-    jobId: `score_${data.searchId ?? "manual"}_${data.companyId}_${
+    jobId: safeJobId(`score_${data.searchId ?? "manual"}_${data.companyId}_${
       data.runToken ?? Date.now()
-    }`
+    }`)
   });
 }
 
@@ -75,7 +79,7 @@ export async function enqueueFinalization(
   data: SearchFinalizationJobData
 ): Promise<void> {
   await getQueue(QUEUES.SEARCH_FINALIZATION).add("finalize", data, {
-    jobId: `finalize_${data.searchId}_${data.runToken ?? "run"}`
+    jobId: safeJobId(`finalize_${data.searchId}_${data.runToken ?? "run"}`)
   });
 }
 

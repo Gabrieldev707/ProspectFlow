@@ -17,6 +17,7 @@ import { RadarEvidenceDrawer } from "../components/RadarEvidenceDrawer.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import {
   useEnrichCompany,
+  useRadarJobStatus,
   useRadarCompanies,
   useRadarResults,
   useStartRadarScan,
@@ -25,7 +26,24 @@ import {
 import { apiErrorMessage } from "../lib/api.js";
 import { loadProspectingPreferences } from "../lib/settings.js";
 
-const CATEGORY_SUGGESTIONS = ["Fisioterapia", "Clínicas", "Odontologia", "Estética"];
+const CATEGORY_SUGGESTIONS = [
+  "Fisioterapia",
+  "Clínicas",
+  "Odontologia",
+  "Estética",
+  "Advocacia",
+  "Contabilidade",
+  "Restaurantes",
+  "Academias",
+  "Salão de Beleza",
+  "Barbearias",
+  "Pet Shop",
+  "Imobiliárias",
+  "Nutrição",
+  "Psicologia",
+  "Óticas",
+  "Arquitetura"
+];
 
 function parseCategories(value: string): string[] {
   return [...new Set(value.split(",").map((category) => category.trim()).filter(Boolean))].slice(0, 20);
@@ -76,6 +94,8 @@ export function RadarPage() {
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
   const [selectedCompany, setSelectedCompany] = useState<CompanyDTO | null>(null);
   const [batchEnriching, setBatchEnriching] = useState(false);
+  const [activeJobId, setActiveJobId] = useState<string | null>(null);
+  const [activeScanPhase, setActiveScanPhase] = useState<1 | 2 | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const categories = useMemo(() => parseCategories(categoryInput), [categoryInput]);
@@ -91,14 +111,29 @@ export function RadarPage() {
     (radarCompaniesQuery.data?.length ?? 0) === 0 ||
     (radarCompaniesQuery.data ?? []).some(({ company }) => company.enrichmentStatus === "PENDING")
   );
+  const radarJobQuery = useRadarJobStatus(activeJobId);
+  const radarJob = radarJobQuery.data;
+  const scanFailed = radarJob?.status === "FAILED";
+  const scanPending = Boolean(activeJobId) && (
+    !radarJob || radarJob.status === "PENDING" || radarJob.status === "RUNNING"
+  );
   const radarResults = useRadarResults(
     radarQuery,
     radarQuery?.categories.length ?? 0,
-    deepProcessing
+    deepProcessing,
+    scanFailed
   );
   const opportunities = radarResults.data ?? [];
-  const isPhase1Processing = Boolean(radarQuery) && opportunities.length < (radarQuery?.categories.length ?? 0);
+  const isPhase1Processing = Boolean(radarQuery) && activeScanPhase === 1 && !scanFailed && (
+    scanPending || opportunities.length < (radarQuery?.categories.length ?? 0)
+  );
   const selectedWinners = winnerCategories(opportunities, selectedOpportunityIds);
+  const scanError = scanFailed
+    ? radarJob.errorMessage ?? "O worker não conseguiu concluir esta varredura."
+    : radarJobQuery.isError
+      ? apiErrorMessage(radarJobQuery.error)
+      : null;
+  const visibleError = error ?? scanError;
 
   const closeEvidence = useCallback(() => setSelectedCompany(null), []);
 
@@ -128,10 +163,13 @@ export function RadarPage() {
       return;
     }
     setError(null);
+    setActiveJobId(null);
+    setActiveScanPhase(1);
     const input = buildInput(categories, 0);
     const calculatedFrom = new Date(Date.now() - 1_000);
     try {
-      await startScan.mutateAsync(input);
+      const scan = await startScan.mutateAsync(input);
+      setActiveJobId(scan.jobId);
       setSubmittedInput(input);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
       setPhase2Categories([]);
@@ -145,10 +183,13 @@ export function RadarPage() {
   const handlePhase2 = async () => {
     if (!submittedInput || selectedWinners.length === 0) return;
     setError(null);
+    setActiveJobId(null);
+    setActiveScanPhase(2);
     const input = { ...submittedInput, categories: selectedWinners, deepEnrichmentTopCategories: selectedWinners.length };
     const calculatedFrom = new Date(Date.now() - 1_000);
     try {
-      await startScan.mutateAsync(input);
+      const scan = await startScan.mutateAsync(input);
+      setActiveJobId(scan.jobId);
       setSubmittedInput(input);
       setPhase2Categories(selectedWinners);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
@@ -204,13 +245,14 @@ export function RadarPage() {
           </div>
         </div>
         <div className="radar-phase-legend" aria-label="Etapas do radar">
-          <span className={radarQuery ? "is-complete" : "is-active"}><Search size={15} /> Fase 1 · Varredura</span>
-          <ArrowRight size={15} />
+          <span className="radar-phase-legend-title">Fluxo em 2 fases</span>
+          <span className={radarQuery ? "is-complete" : "is-active"}><Search size={15} /> Fase 1 · Varredura leve</span>
+          <ArrowRight size={16} className="radar-phase-arrow" />
           <span className={phase2Categories.length > 0 ? "is-active" : ""}><Sparkles size={15} /> Fase 2 · Enriquecimento</span>
         </div>
       </header>
 
-      {error ? <div className="alert-error radar-alert" role="alert"><AlertCircle size={18} /> {error}</div> : null}
+      {visibleError ? <div className="alert-error radar-alert" role="alert"><AlertCircle size={18} /> {visibleError}</div> : null}
 
       <section className="card radar-filter-card" aria-labelledby="radar-filter-title">
         <div className="radar-filter-heading">
@@ -243,14 +285,42 @@ export function RadarPage() {
         </div>
       </section>
 
+      {activeJobId ? (
+        <section className={`card radar-job-card ${scanFailed ? "is-failed" : radarJob?.status === "COMPLETED" ? "is-complete" : "is-running"}`} role="status" aria-live="polite">
+          <div className="radar-job-icon">
+            {scanFailed ? <AlertCircle size={20} /> : radarJob?.status === "COMPLETED" ? <CheckCircle2 size={20} /> : <Radar size={20} />}
+          </div>
+          <div className="radar-job-content">
+            <div className="radar-job-heading">
+              <div>
+                <strong>{scanFailed ? "A varredura encontrou um erro" : radarJob?.status === "COMPLETED" ? `Fase ${activeScanPhase} concluída` : radarJob?.status === "PENDING" ? "Radar aguardando na fila" : "Radar analisando o mercado"}</strong>
+                <span>{scanFailed ? "Você pode tentar novamente sem ficar preso em uma tela de carregamento." : radarJob?.status === "COMPLETED" ? "Os resultados já foram persistidos e estão sendo exibidos abaixo." : `${submittedInput?.categories.length ?? categories.length} segmento(s) · ${submittedInput?.city ?? city}`}</span>
+              </div>
+              <strong>{radarJob?.progress ?? 0}%</strong>
+            </div>
+            <div className="radar-job-progress" aria-label={`Progresso do Radar: ${radarJob?.progress ?? 0}%`}>
+              <span style={{ width: `${radarJob?.progress ?? 0}%` }} />
+            </div>
+            <small>{radarJob?.status === "RUNNING" ? "Consultando empresas e calculando sinais por categoria." : radarJob?.status === "PENDING" ? "O worker iniciará automaticamente assim que a fila estiver livre." : scanFailed ? radarJob?.errorMessage ?? "Falha operacional registrada." : activeScanPhase === 2 ? "O enriquecimento profundo seguirá nas filas de empresas e websites." : "Comparação superficial pronta para análise."}</small>
+          </div>
+          {scanFailed ? (
+            <button type="button" className="btn btn-sm" disabled={startScan.isPending} onClick={() => void (activeScanPhase === 2 ? handlePhase2() : handlePhase1())}>
+              Tentar novamente
+            </button>
+          ) : null}
+        </section>
+      ) : null}
+
       {radarQuery ? (
         <section className="radar-results-section" aria-labelledby="radar-results-title">
           <div className="radar-section-heading">
             <div><span className="radar-step-number">2</span><div><h2 id="radar-results-title">Oportunidades por categoria</h2><p>O score considera cobertura de contato, lacuna digital confirmada e densidade do mercado.</p></div></div>
-            {isPhase1Processing ? <span className="radar-worker-status"><span className="spinner spinner-sm" /> Varredura em andamento via Worker...</span> : <span className="badge badge-green"><CheckCircle2 size={13} /> Fase 1 concluída</span>}
+            {scanFailed && activeScanPhase === 1 ? <span className="badge badge-red"><AlertCircle size={13} /> Fase 1 interrompida</span> : isPhase1Processing ? <span className="radar-worker-status"><span className="spinner spinner-sm" /> Varredura em andamento via Worker...</span> : <span className="badge badge-green"><CheckCircle2 size={13} /> Fase 1 concluída</span>}
           </div>
 
-          {radarResults.isLoading && opportunities.length === 0 ? (
+          {scanFailed && activeScanPhase === 1 ? (
+            <div className="card"><ErrorState message={scanError ?? "A varredura falhou."} onRetry={() => void handlePhase1()} /></div>
+          ) : radarResults.isLoading && opportunities.length === 0 ? (
             <div className="card"><LoadingState label="Mapeando oportunidades locais..." /></div>
           ) : radarResults.isError ? (
             <div className="card"><ErrorState message={apiErrorMessage(radarResults.error)} onRetry={() => void radarResults.refetch()} /></div>

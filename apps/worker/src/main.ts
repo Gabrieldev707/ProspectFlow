@@ -5,6 +5,7 @@ import {
   getPrisma,
   markJobCompleted,
   markJobFailed,
+  markJobRetrying,
   markJobRunning
 } from "@prospectflow/database";
 import { QUEUES, type QueueName } from "@prospectflow/shared";
@@ -63,12 +64,17 @@ function wrapProcessor(
       return result;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      await markJobFailed(prisma, queue, jobId, message);
+      const attempt = job.attemptsMade + 1;
+      const maxAttempts = job.opts.attempts ?? 1;
+      const willRetry = attempt < maxAttempts;
+      if (willRetry) await markJobRetrying(prisma, queue, jobId, message);
+      else await markJobFailed(prisma, queue, jobId, message);
       logger.error(
         {
           queue,
           jobId,
-          attempt: job.attemptsMade + 1,
+          attempt,
+          willRetry,
           duration: Date.now() - startedAt,
           error: message
         },

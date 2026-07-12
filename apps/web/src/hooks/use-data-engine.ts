@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DataEnrichInput, MarketRadarScanInput } from "@prospectflow/shared";
 import {
   enrichCompany,
+  getMarketRadarJobStatus,
   listCompanyEvidence,
   listMarketRadarResults,
   listRadarCompanies,
@@ -18,7 +19,8 @@ export interface RadarDiscoverQuery {
 export function useRadarResults(
   params: RadarDiscoverQuery | null,
   expectedResults: number,
-  keepPolling = false
+  keepPolling = false,
+  stopPolling = false
 ) {
   const segment = params?.categories.join("|") ?? "";
   return useQuery({
@@ -28,7 +30,22 @@ export function useRadarResults(
     staleTime: 0,
     refetchInterval: (query) => {
       const resultCount = query.state.data?.length ?? 0;
-      return params && (resultCount < expectedResults || keepPolling) ? 2_500 : false;
+      return params && !stopPolling && (resultCount < expectedResults || keepPolling)
+        ? 2_500
+        : false;
+    }
+  });
+}
+
+export function useRadarJobStatus(jobId: string | null) {
+  return useQuery({
+    queryKey: ["radar-job", jobId],
+    queryFn: () => getMarketRadarJobStatus(jobId!),
+    enabled: Boolean(jobId),
+    staleTime: 0,
+    refetchInterval: (query) => {
+      const status = query.state.data?.status;
+      return status === "COMPLETED" || status === "FAILED" ? false : 1_500;
     }
   });
 }

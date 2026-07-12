@@ -12,6 +12,7 @@ import {
   type DataDiscoverInput,
   type ListEvidenceQuery,
   type MarketOpportunityDTO,
+  type MarketRadarJobStatusDTO,
   type MarketRadarResultsQuery,
   type MarketRadarScanInput,
   type RejectEvidenceInput
@@ -193,6 +194,34 @@ export class DataService {
         .catch(() => undefined);
       throw error;
     }
+  }
+
+  async getMarketScanStatus(
+    organizationId: string,
+    jobId: string
+  ): Promise<MarketRadarJobStatusDTO> {
+    const job = await this.prisma.jobRecord.findFirst({
+      where: {
+        organizationId,
+        queue: QUEUES.MARKET_RADAR_SCAN,
+        jobId,
+        type: "market-radar-scan"
+      },
+      select: {
+        jobId: true,
+        status: true,
+        progress: true,
+        errorMessage: true,
+        startedAt: true,
+        finishedAt: true
+      }
+    });
+    if (!job) throw new NotFoundError("Execução do radar");
+    return {
+      ...job,
+      startedAt: job.startedAt?.toISOString() ?? null,
+      finishedAt: job.finishedAt?.toISOString() ?? null
+    };
   }
 
   async listMarketOpportunities(

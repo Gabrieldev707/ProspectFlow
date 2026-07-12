@@ -1,5 +1,6 @@
 import {
   type BusinessStatus,
+  type JobStatus,
   type MessageChannel,
   type MessageTone,
   type RecommendedService
@@ -289,4 +290,13 @@ export interface MarketRadarScanJobData {
   sampleSize: number;
   runToken: string;
   deepEnrichmentTopCategories?: number;
+}
+
+export interface MarketRadarJobStatusDTO {
+  jobId: string;
+  status: JobStatus;
+  progress: number;
+  errorMessage: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
 }

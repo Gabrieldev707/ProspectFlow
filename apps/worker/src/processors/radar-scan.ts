@@ -1,7 +1,8 @@
 import { type Job } from "bullmq";
-import { EvidenceEngineService, getPrisma } from "@prospectflow/database";
+import { EvidenceEngineService, getPrisma, setJobProgress } from "@prospectflow/database";
 import {
   calculateMarketRadar,
+  QUEUES,
   type ExternalCompany,
   type MarketRadarMetrics,
   type MarketRadarScanJobData
@@ -102,7 +103,11 @@ export async function processRadarScan(
       companies
     });
     processed += 1;
-    await job.updateProgress(Math.round((processed / data.categories.length) * 100));
+    const progress = Math.round((processed / data.categories.length) * 100);
+    await job.updateProgress(progress);
+    if (job.id) {
+      await setJobProgress(prisma, QUEUES.MARKET_RADAR_SCAN, job.id, progress);
+    }
   }
 
   const selected = selectDeepEnrichmentCategories(
@@ -110,7 +115,7 @@ export async function processRadarScan(
     data.deepEnrichmentTopCategories ?? 0
   );
   for (const sample of selected) {
-    const runToken = `${data.runToken}:${normalizeName(sample.category)}`;
+    const runToken = `${data.runToken}_${normalizeName(sample.category)}`;
     const dataSourceByProvider = {
       google: "GOOGLE_PLACES",
       geoapify: "GEOAPIFY",
@@ -118,8 +123,15 @@ export async function processRadarScan(
     } as const;
     const dataSource =
       dataSourceByProvider[provider.name as keyof typeof dataSourceByProvider] ?? "MOCK";
-    const search = await prisma.search.create({
-      data: {
+    const existingSearch = await prisma.search.findFirst({
+      where: {
+        organizationId: data.organizationId,
+        providerName: provider.name,
+        providerRequestId: runToken
+      },
+      orderBy: { createdAt: "asc" }
+    });
+    const searchData = {
         organizationId: data.organizationId,
         createdById: data.userId,
         name: `Radar: ${sample.category} em ${data.city}`,
@@ -130,7 +142,7 @@ export async function processRadarScan(
         radiusKm: data.radiusKm,
         niche: sample.category,
         maxResults: data.sampleSize,
-        status: sample.companies.length > 0 ? "RUNNING" : "COMPLETED",
+        status: sample.companies.length > 0 ? "RUNNING" as const : "COMPLETED" as const,
         totalCompanies: sample.companies.length,
         processedCompanies: 0,
         dataSource,
@@ -143,8 +155,21 @@ export async function processRadarScan(
           radarRunToken: data.runToken,
           deepEnrichment: true
         }
-      }
-    });
+      };
+    const search = existingSearch
+      ? await prisma.search.update({
+          where: { id: existingSearch.id },
+          data: {
+            status: existingSearch.status === "COMPLETED"
+              ? "COMPLETED"
+              : searchData.status,
+            totalCompanies: searchData.totalCompanies,
+            providerMetadata: searchData.providerMetadata,
+            collectedAt: searchData.collectedAt,
+            finishedAt: searchData.status === "COMPLETED" ? new Date() : null
+          }
+        })
+      : await prisma.search.create({ data: searchData });
     const evidenceEngine = new EvidenceEngineService(prisma);
     const companyIds: string[] = [];
 
@@ -225,14 +250,22 @@ export async function processRadarScan(
     }
 
     if (companyIds.length > 0) {
-      await enqueueEnrichmentBulk(
-        companyIds.map((companyId) => ({
-          searchId: search.id,
-          companyId,
-          organizationId: data.organizationId,
-          runToken
-        }))
-      );
+      try {
+        await enqueueEnrichmentBulk(
+          companyIds.map((companyId) => ({
+            searchId: search.id,
+            companyId,
+            organizationId: data.organizationId,
+            runToken
+          }))
+        );
+      } catch (error) {
+        await prisma.search.update({
+          where: { id: search.id },
+          data: { status: "FAILED", finishedAt: new Date() }
+        });
+        throw error;
+      }
     }
   }
 

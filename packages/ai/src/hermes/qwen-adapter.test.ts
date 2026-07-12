@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { HermesContextBuilder } from "./context-builder.js";
 import { HermesDecisionEngine } from "./decision-engine.js";
 import { HERMES_QWEN_SYSTEM_PROMPT, QwenAdapter } from "./qwen-adapter.js";
+import { HermesDraftGateway } from "./draft-gateway.js";
 
 const context = new HermesContextBuilder().build({
   organizationId: "org-1",
@@ -19,7 +20,7 @@ describe("QwenAdapter", () => {
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ messageDraft: "Olá! Vi uma oportunidade de melhorar a presença digital da Clínica Vida. Posso compartilhar uma ideia?", followUpDraft: "Olá! Posso compartilhar aquela ideia em poucos minutos?" }) } }] }), { status: 200 });
     }) as typeof fetch;
     const result = await new QwenAdapter({ apiKey: "secret", fetchImpl }).generateDrafts(context, decision);
-    expect(result).toMatchObject({ provider: "QWEN", fallbackUsed: false, errorCode: null });
+    expect(result).toMatchObject({ provider: "EXTERNAL", fallbackUsed: false, errorCode: null });
   });
 
   it("fails gracefully when unavailable or when output violates policy", async () => {
@@ -27,7 +28,9 @@ describe("QwenAdapter", () => {
     expect(await unavailable.generateDrafts(context, decision)).toMatchObject({ provider: "SYSTEM", fallbackUsed: true, errorCode: "AI_UNAVAILABLE_FALLBACK" });
 
     const unsafeFetch = vi.fn(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ messageDraft: "Veja https://example.com por R$ 99", followUpDraft: "Retomando." }) } }] }), { status: 200 })) as typeof fetch;
-    const unsafe = await new QwenAdapter({ apiKey: "secret", fetchImpl: unsafeFetch }).generateDrafts(context, decision);
+    const unsafe = await new HermesDraftGateway(
+      new QwenAdapter({ apiKey: "secret", fetchImpl: unsafeFetch })
+    ).generateDrafts(context, decision);
     expect(unsafe.fallbackUsed).toBe(true);
     expect(unsafe.messageDraft).not.toMatch(/https?:\/\/|R\$/);
   });
