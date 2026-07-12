@@ -30,6 +30,50 @@ export const ConfidenceLevel = {
 export type ConfidenceLevel =
   (typeof ConfidenceLevel)[keyof typeof ConfidenceLevel];
 
+export const EvidenceField = {
+  WEBSITE: "WEBSITE",
+  PHONE: "PHONE",
+  WHATSAPP: "WHATSAPP",
+  EMAIL: "EMAIL",
+  INSTAGRAM: "INSTAGRAM",
+  CNPJ: "CNPJ",
+  ADDRESS: "ADDRESS",
+  BUSINESS_NAME: "BUSINESS_NAME"
+} as const;
+export type EvidenceField = (typeof EvidenceField)[keyof typeof EvidenceField];
+
+export const EvidenceSource = {
+  GEOAPIFY: "GEOAPIFY",
+  GOOGLE_PLACES: "GOOGLE_PLACES",
+  COMPANY_WEBSITE: "COMPANY_WEBSITE",
+  SERPER: "SERPER",
+  CNPJ_REGISTRY: "CNPJ_REGISTRY",
+  MANUAL: "MANUAL"
+} as const;
+export type EvidenceSource =
+  (typeof EvidenceSource)[keyof typeof EvidenceSource];
+
+export const ExtractionMethod = {
+  API: "API",
+  JSON_LD: "JSON_LD",
+  HTML_LINK: "HTML_LINK",
+  VISIBLE_TEXT: "VISIBLE_TEXT",
+  SEARCH_RESULT: "SEARCH_RESULT",
+  MANUAL_INPUT: "MANUAL_INPUT"
+} as const;
+export type ExtractionMethod =
+  (typeof ExtractionMethod)[keyof typeof ExtractionMethod];
+
+export const EvidenceStatus = {
+  CANDIDATE: "CANDIDATE",
+  ACCEPTED: "ACCEPTED",
+  REJECTED: "REJECTED",
+  REVIEW_REQUIRED: "REVIEW_REQUIRED",
+  SUPERSEDED: "SUPERSEDED"
+} as const;
+export type EvidenceStatus =
+  (typeof EvidenceStatus)[keyof typeof EvidenceStatus];
+
 export const RecommendedService = {
   LANDING_PAGE: "LANDING_PAGE",
   INSTITUTIONAL_WEBSITE: "INSTITUTIONAL_WEBSITE",

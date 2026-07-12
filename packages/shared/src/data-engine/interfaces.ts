@@ -1,4 +1,9 @@
-import { type ConfidenceLevel } from "../enums.js";
+import {
+  type ConfidenceLevel,
+  type EvidenceField,
+  type EvidenceSource,
+  type ExtractionMethod
+} from "../enums.js";
 
 export interface DiscoveryParams {
   organizationId: string;
@@ -86,32 +91,12 @@ export interface SearchFallbackProvider {
 }
 
 export interface CompanyEvidenceCandidate {
-  field:
-    | "WEBSITE"
-    | "PHONE"
-    | "WHATSAPP"
-    | "EMAIL"
-    | "INSTAGRAM"
-    | "CNPJ"
-    | "ADDRESS"
-    | "BUSINESS_NAME";
+  field: EvidenceField;
   value: string;
   normalizedValue: string;
-  source:
-    | "GEOAPIFY"
-    | "GOOGLE_PLACES"
-    | "COMPANY_WEBSITE"
-    | "SERPER"
-    | "CNPJ_REGISTRY"
-    | "MANUAL";
+  source: EvidenceSource;
   sourceUrl?: string | null;
-  extractionMethod:
-    | "API"
-    | "JSON_LD"
-    | "HTML_LINK"
-    | "VISIBLE_TEXT"
-    | "SEARCH_RESULT"
-    | "MANUAL_INPUT";
+  extractionMethod: ExtractionMethod;
   confidence: ConfidenceLevel;
   matchScore?: number | null;
 }

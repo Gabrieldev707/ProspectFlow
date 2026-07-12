@@ -59,6 +59,43 @@ enum ConfidenceLevel {
   HIGH
 }
 
+enum EvidenceField {
+  WEBSITE
+  PHONE
+  WHATSAPP
+  EMAIL
+  INSTAGRAM
+  CNPJ
+  ADDRESS
+  BUSINESS_NAME
+}
+
+enum EvidenceSource {
+  GEOAPIFY
+  GOOGLE_PLACES
+  COMPANY_WEBSITE
+  SERPER
+  CNPJ_REGISTRY
+  MANUAL
+}
+
+enum ExtractionMethod {
+  API
+  JSON_LD
+  HTML_LINK
+  VISIBLE_TEXT
+  SEARCH_RESULT
+  MANUAL_INPUT
+}
+
+enum EvidenceStatus {
+  CANDIDATE
+  ACCEPTED
+  REJECTED
+  REVIEW_REQUIRED
+  SUPERSEDED
+}
+
 enum RecommendedService {
   LANDING_PAGE
   INSTITUTIONAL_WEBSITE
@@ -191,6 +228,7 @@ model Organization {
   searches           Search[]
   companies          Company[]
   externalMappings   CompanyExternalMapping[]
+  evidences          CompanyEvidence[]
   opportunities      Opportunity[]
   activities         CRMActivity[]
   creditTransactions CreditTransaction[]
@@ -253,9 +291,10 @@ model Search {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
-  organization Organization    @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  createdBy    User            @relation(fields: [createdById], references: [id])
+  organization Organization      @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User              @relation(fields: [createdById], references: [id])
   companies    SearchCompany[]
+  evidences    CompanyEvidence[]
 
   @@index([organizationId, status])
   @@map("searches")
@@ -276,6 +315,7 @@ model Company {
   phone            String?
   whatsapp         String?
   email            String?
+  cnpj             String?
   websiteUrl       String?
   instagramUrl     String?
   facebookUrl      String?
@@ -308,6 +348,7 @@ model Company {
   contacts         Contact[]
   proposals        Proposal[]
   externalMappings CompanyExternalMapping[]
+  evidences        CompanyEvidence[]
 
   @@index([organizationId, city])
   @@index([organizationId, district])
@@ -339,6 +380,45 @@ model CompanyExternalMapping {
   @@unique([organizationId, provider, externalId])
   @@index([companyId])
   @@map("company_external_mappings")
+}
+
+model CompanyEvidence {
+  id               String           @id @default(cuid())
+  organizationId   String
+  companyId        String
+  searchId         String?
+  runId            String?
+  field            EvidenceField
+  value            String
+  normalizedValue  String
+  source           EvidenceSource
+  sourceUrl        String?
+  sourceUrlHash    String           @default("")
+  providerRecordId String?
+  extractionMethod ExtractionMethod
+  confidence       ConfidenceLevel
+  matchScore       Int?
+  status           EvidenceStatus   @default(CANDIDATE)
+  metadata         Json?
+  firstSeenAt      DateTime         @default(now())
+  lastSeenAt       DateTime         @updatedAt
+  occurrences      Int              @default(1)
+  acceptedAt       DateTime?
+  acceptedBy       String?
+  rejectedAt       DateTime?
+  rejectedBy       String?
+  rejectionReason  String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  company      Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  search       Search?      @relation(fields: [searchId], references: [id], onDelete: SetNull)
+
+  @@unique([companyId, field, normalizedValue, source, sourceUrlHash, extractionMethod])
+  @@index([companyId, field, status])
+  @@index([organizationId, status])
+  @@map("company_evidences")
 }
 
 model SearchCompany {
