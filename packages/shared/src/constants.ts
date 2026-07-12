@@ -8,7 +8,8 @@ export const QUEUES = {
   WEBSITE_ANALYSIS: "website-analysis",
   OPPORTUNITY_SCORING: "opportunity-scoring",
   AI_ANALYSIS: "ai-analysis",
-  SEARCH_FINALIZATION: "search-finalization"
+  SEARCH_FINALIZATION: "search-finalization",
+  MARKET_RADAR_SCAN: "market-radar-scan"
 } as const;
 export type QueueName = (typeof QUEUES)[keyof typeof QUEUES];
 
@@ -20,7 +21,8 @@ export const CREDIT_COSTS = {
   WEBSITE_ANALYSIS: 1,
   AI_DIAGNOSIS: 3,
   AI_MESSAGE: 1,
-  AI_FOLLOW_UP: 1
+  AI_FOLLOW_UP: 1,
+  MARKET_RADAR_SCAN: 1
 } as const;
 export type CreditCostKey = keyof typeof CREDIT_COSTS;
 

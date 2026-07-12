@@ -1,11 +1,17 @@
+import { randomUUID } from "node:crypto";
 import {
+  CreditService,
   EvidenceEngineService,
-  getPrisma
+  InsufficientCreditsDbError,
+  getPrisma,
+  upsertJobRecord
 } from "@prospectflow/database";
 import {
   CREDIT_COSTS,
+  QUEUES,
   type DataDiscoverInput,
   type ListEvidenceQuery,
+  type MarketRadarScanInput,
   type RejectEvidenceInput
 } from "@prospectflow/shared";
 import {
@@ -15,6 +21,7 @@ import {
 import { paginate, skipTake } from "../../lib/pagination.js";
 import { companyService } from "../company/company.service.js";
 import { searchService } from "../search/search.service.js";
+import { enqueueMarketRadarScan } from "../../queues/index.js";
 
 function serializeEvidence(evidence: {
   id: string;
@@ -130,6 +137,60 @@ export class DataService {
       reason: input.reason
     });
     return { rejected: true, promotedFallbackId: result?.id ?? null };
+  }
+
+  async scanMarket(
+    organizationId: string,
+    userId: string,
+    input: MarketRadarScanInput
+  ) {
+    const runToken = randomUUID();
+    const credits = new CreditService(this.prisma);
+    try {
+      await credits.consume({
+        organizationId,
+        amount: CREDIT_COSTS.MARKET_RADAR_SCAN,
+        description: `Radar de mercado: ${input.city}`,
+        referenceType: "MARKET_RADAR",
+        referenceId: runToken,
+        idempotencyKey: `market_radar_${runToken}`
+      });
+    } catch (error) {
+      if (error instanceof InsufficientCreditsDbError) {
+        throw new InsufficientCreditsError(error.required, error.available);
+      }
+      throw error;
+    }
+
+    try {
+      const jobData = {
+        organizationId,
+        userId,
+        ...input,
+        runToken
+      };
+      const jobId = await enqueueMarketRadarScan(jobData);
+      await upsertJobRecord(this.prisma, {
+        queue: QUEUES.MARKET_RADAR_SCAN,
+        jobId,
+        type: "market-radar-scan",
+        organizationId,
+        payload: jobData
+      });
+      return { enqueued: true, jobId, runToken };
+    } catch (error) {
+      await credits
+        .add({
+          organizationId,
+          amount: CREDIT_COSTS.MARKET_RADAR_SCAN,
+          description: `Estorno — radar não enfileirado: ${input.city}`,
+          type: "REFUND",
+          referenceType: "MARKET_RADAR",
+          referenceId: runToken
+        })
+        .catch(() => undefined);
+      throw error;
+    }
   }
 }
 

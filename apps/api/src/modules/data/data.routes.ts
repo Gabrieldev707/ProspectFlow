@@ -6,6 +6,7 @@ import {
   evidenceIdParamsSchema,
   evidenceParamsSchema,
   listEvidenceQuerySchema,
+  marketRadarScanSchema,
   rejectEvidenceSchema
 } from "@prospectflow/shared";
 import { authenticate, requireAuth } from "../../lib/authenticate.js";
@@ -102,6 +103,28 @@ export async function dataRoutes(app: FastifyInstance): Promise<void> {
         request.params.evidenceId,
         request.body
       );
+    }
+  );
+
+  router.post(
+    "/market-radar/scan",
+    {
+      config: { rateLimit: routeRateLimit },
+      schema: {
+        tags: ["data-engine"],
+        summary: "Enfileira uma varredura superficial do radar local",
+        security: [{ bearerAuth: [] }],
+        body: marketRadarScanSchema
+      }
+    },
+    async (request, reply) => {
+      const auth = requireAuth(request);
+      const result = await dataService.scanMarket(
+        auth.organizationId,
+        auth.userId,
+        request.body
+      );
+      return reply.code(202).send(result);
     }
   );
 }

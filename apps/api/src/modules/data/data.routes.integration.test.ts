@@ -163,6 +163,23 @@ describe("ProspectFlow Data API", () => {
     ).toBeNull();
   });
 
+  it("validates radar sample boundaries", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/api/v1/data/market-radar/scan",
+      headers: { authorization: `Bearer ${accessToken}` },
+      payload: {
+        country: "Brasil",
+        state: "SP",
+        city: "São Paulo",
+        categories: ["Clínicas"],
+        sampleSize: 5
+      }
+    });
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error).toBe("VALIDATION_ERROR");
+  });
+
   it("enforces the route rate limit with 429", async () => {
     const responses = [];
     for (let index = 0; index < 25; index += 1) {

@@ -276,3 +276,17 @@ export interface SearchFinalizationJobData {
   organizationId: string;
   runToken?: string;
 }
+
+export interface MarketRadarScanJobData {
+  organizationId: string;
+  userId: string;
+  country: string;
+  state: string;
+  city: string;
+  district?: string | null;
+  radiusKm: number;
+  categories: string[];
+  sampleSize: number;
+  runToken: string;
+  deepEnrichmentTopCategories?: number;
+}

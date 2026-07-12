@@ -240,17 +240,18 @@ model Organization {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  owner              User                     @relation("OrganizationOwner", fields: [ownerId], references: [id])
-  members            OrganizationMember[]
-  searches           Search[]
-  companies          Company[]
-  externalMappings   CompanyExternalMapping[]
-  evidences          CompanyEvidence[]
-  opportunities      Opportunity[]
-  activities         CRMActivity[]
-  creditTransactions CreditTransaction[]
-  jobRecords         JobRecord[]
-  proposals          Proposal[]
+  owner               User                     @relation("OrganizationOwner", fields: [ownerId], references: [id])
+  members             OrganizationMember[]
+  searches            Search[]
+  companies           Company[]
+  externalMappings    CompanyExternalMapping[]
+  evidences           CompanyEvidence[]
+  marketOpportunities MarketOpportunity[]
+  opportunities       Opportunity[]
+  activities          CRMActivity[]
+  creditTransactions  CreditTransaction[]
+  jobRecords          JobRecord[]
+  proposals           Proposal[]
 
   @@map("organizations")
 }
@@ -439,6 +440,37 @@ model CompanyEvidence {
   @@index([companyId, field, status])
   @@index([organizationId, status])
   @@map("company_evidences")
+}
+
+model MarketOpportunity {
+  id                          String          @id @default(cuid())
+  organizationId              String
+  city                        String
+  category                    String
+  companiesFound              Int
+  companiesWithContact        Int
+  companiesWithWhatsapp       Int
+  companiesWithPhone          Int
+  companiesWithInstagram      Int
+  websitesFound               Int
+  websitesNotFoundAfterSearch Int
+  websitesUnknown             Int
+  websitesInaccessible        Int
+  websitesJsRenderRequired    Int
+  weakWebsites                Int
+  contactCoverage             Float
+  confirmedDigitalGap         Float
+  marketDensity               Int
+  opportunityScore            Int
+  confidenceScore             Int
+  confidenceLevel             ConfidenceLevel
+  sampleSize                  Int
+  calculatedAt                DateTime        @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, city, opportunityScore(sort: Desc)])
+  @@map("market_opportunities")
 }
 
 model SearchCompany {

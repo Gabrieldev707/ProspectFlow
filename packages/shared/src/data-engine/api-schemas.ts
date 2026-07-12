@@ -44,3 +44,15 @@ export const rejectEvidenceSchema = z.object({
   reason: z.string().trim().min(2).max(1000)
 });
 export type RejectEvidenceInput = z.infer<typeof rejectEvidenceSchema>;
+
+export const marketRadarScanSchema = z.object({
+  country: z.string().trim().min(2).max(80).default("Brasil"),
+  state: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2).max(120),
+  district: z.string().trim().max(120).optional().nullable(),
+  radiusKm: z.number().positive().max(100).default(10),
+  categories: z.array(z.string().trim().min(2).max(160)).min(1).max(20),
+  sampleSize: z.number().int().min(10).max(20).default(20),
+  deepEnrichmentTopCategories: z.number().int().min(0).max(5).default(0)
+});
+export type MarketRadarScanInput = z.infer<typeof marketRadarScanSchema>;
