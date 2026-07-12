@@ -101,7 +101,7 @@ export async function processWebsiteAnalysis(
         data: {
         companyId: company.id,
         url: result.url,
-        status: result.status,
+        status: result.status === "JS_RENDER_REQUIRED" ? "FAILED" : result.status,
         httpStatus: result.httpStatus,
         hasSsl: result.hasSsl,
         responseTimeMs: result.responseTimeMs,

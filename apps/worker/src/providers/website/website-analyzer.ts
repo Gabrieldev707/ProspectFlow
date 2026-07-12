@@ -1,6 +1,7 @@
 import * as cheerio from "cheerio";
 import { Agent } from "undici";
 import {
+  type CompanyEvidenceCandidate,
   type WebsiteAnalysisResult,
   type WebsiteAnalyzer
 } from "@prospectflow/shared";
@@ -10,6 +11,11 @@ import {
   safeLookup,
   sanitizeUrl
 } from "./url-security.js";
+import {
+  dedupeCandidates,
+  extractEvidenceFromHtml,
+  internalPageUrls
+} from "./extractors/index.js";
 
 export interface HttpWebsiteAnalyzerOptions {
   timeoutMs: number;
@@ -28,6 +34,33 @@ const OUTDATED_SIGNALS = [
   "<frameset", "<marquee", "<blink", "cellpadding=", "bgcolor=",
   "<font ", "microsoft frontpage", "dreamweaver"
 ];
+
+const DIRECTORY_HOSTS = [
+  "doctoralia.com.br",
+  "facebook.com",
+  "guiamais.com.br",
+  "ifood.com.br",
+  "solutudo.com.br",
+  "telelistas.net"
+];
+
+function isDirectoryHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^www\./, "");
+  return DIRECTORY_HOSTS.some(
+    (blocked) => normalized === blocked || normalized.endsWith(`.${blocked}`)
+  );
+}
+
+export function isJsRenderRequired(html: string): boolean {
+  const $ = cheerio.load(html);
+  const visibleText = $("body").text().replace(/\s+/g, " ").trim();
+  return (
+    html.trim().length < 500 ||
+    /please enable javascript|javascript is required/i.test(visibleText) ||
+    (/<(div|main)[^>]+id=["'](root|app)["'][^>]*>\s*<\/\1>/i.test(html) &&
+      visibleText.length < 80)
+  );
+}
 
 /**
  * HTTP + HTML heuristics analyzer (spec section 8.4). SSRF-guarded:
@@ -87,6 +120,14 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       };
     }
 
+    if (isDirectoryHost(finalUrl.hostname)) {
+      void response.body?.cancel().catch(() => undefined);
+      return this.failedResult(
+        finalUrl.href,
+        "Redirecionamento para diretório ou marketplace não confiável"
+      );
+    }
+
     let html: string;
     try {
       html = await this.readBody(response);
@@ -96,12 +137,56 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
 
     const result = this.analyzeHtml(finalUrl, response.status, responseTimeMs, html);
 
-    const [hasRobotsTxt, hasSitemap] = await Promise.all([
+    if (result.status === "JS_RENDER_REQUIRED") return result;
+
+    const [hasRobotsTxt, hasSitemap, internalCandidates] = await Promise.all([
       this.probeResource(finalUrl, "/robots.txt"),
-      this.probeResource(finalUrl, "/sitemap.xml")
+      this.probeResource(finalUrl, "/sitemap.xml"),
+      this.probeInternalPages(finalUrl, html)
     ]);
 
-    return { ...result, hasRobotsTxt, hasSitemap };
+    const evidenceCandidates = dedupeCandidates([
+      ...result.evidenceCandidates,
+      ...internalCandidates
+    ]);
+    const hasWhatsapp =
+      result.hasWhatsapp || evidenceCandidates.some((item) => item.field === "WHATSAPP");
+    const hasInstagramLink =
+      result.hasInstagramLink ||
+      evidenceCandidates.some((item) => item.field === "INSTAGRAM");
+
+    return {
+      ...result,
+      hasRobotsTxt,
+      hasSitemap,
+      hasWhatsapp,
+      hasInstagramLink,
+      evidenceCandidates
+    };
+  }
+
+  private async probeInternalPages(baseUrl: URL, html: string) {
+    const candidates: CompanyEvidenceCandidate[] = [];
+    for (const target of internalPageUrls(html, baseUrl, 2)) {
+      try {
+        const fetched = await this.fetchWithRedirects(target);
+        if (
+          !fetched.response.ok ||
+          fetched.finalUrl.hostname !== baseUrl.hostname ||
+          isDirectoryHost(fetched.finalUrl.hostname)
+        ) {
+          void fetched.response.body?.cancel().catch(() => undefined);
+          continue;
+        }
+        const internalHtml = await this.readBody(fetched.response);
+        candidates.push(
+          ...extractEvidenceFromHtml(internalHtml, fetched.finalUrl)
+        );
+      } catch {
+        // An optional internal page must never fail the home-page analysis.
+      }
+    }
+    return candidates;
   }
 
   /** HEAD request for auxiliary resources (robots.txt / sitemap.xml). */
@@ -227,6 +312,17 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     responseTimeMs: number,
     html: string
   ): WebsiteAnalysisResult {
+    if (isJsRenderRequired(html)) {
+      return {
+        ...emptyResult(url.href),
+        status: "JS_RENDER_REQUIRED",
+        httpStatus,
+        hasSsl: url.protocol === "https:",
+        responseTimeMs,
+        issues: ["Site requer renderização JavaScript para análise"]
+      };
+    }
+
     const $ = cheerio.load(html);
     const htmlLower = html.toLowerCase();
 
@@ -348,6 +444,8 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
     if (htmlLower.includes("wix.com")) technologies.push("Wix");
     if (htmlLower.includes("shopify")) technologies.push("Shopify");
 
+    const evidenceCandidates = extractEvidenceFromHtml(html, url);
+
     return {
       url: url.href,
       status: "COMPLETED",
@@ -377,7 +475,8 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
       conversionScore,
       technologyScore,
       issues,
-      technologies
+      technologies,
+      evidenceCandidates
     };
   }
 
@@ -433,6 +532,7 @@ function emptyResult(url: string): WebsiteAnalysisResult {
     conversionScore: 0,
     technologyScore: 0,
     issues: [],
-    technologies: []
+    technologies: [],
+    evidenceCandidates: []
   };
 }

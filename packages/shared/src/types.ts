@@ -4,6 +4,7 @@ import {
   type MessageTone,
   type RecommendedService
 } from "./enums.js";
+import { type CompanyEvidenceCandidate } from "./data-engine/interfaces.js";
 
 // ---------------------------------------------------------------------------
 // Places provider contract (spec section 18)
@@ -99,7 +100,7 @@ export function isMeteredPlacesProvider(
 
 export interface WebsiteAnalysisResult {
   url: string;
-  status: "COMPLETED" | "UNREACHABLE" | "FAILED";
+  status: "COMPLETED" | "UNREACHABLE" | "FAILED" | "JS_RENDER_REQUIRED";
   httpStatus: number | null;
   hasSsl: boolean;
   responseTimeMs: number | null;
@@ -127,6 +128,7 @@ export interface WebsiteAnalysisResult {
   technologyScore: number;
   issues: string[];
   technologies: string[];
+  evidenceCandidates: CompanyEvidenceCandidate[];
 }
 
 export interface WebsiteAnalyzer {
