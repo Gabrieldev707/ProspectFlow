@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Building2, FileText, Search } from "lucide-react";
+import { AlertCircle, ArrowLeft, Building2, FileText, Search } from "lucide-react";
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   RecommendedService,
   type CompanyDTO,
@@ -47,15 +47,37 @@ export function NewProposalPage() {
   const selectedCompany = selectedCompanyQuery.data?.company ?? null;
   const effectiveCompanyName = selectedCompany?.name ?? companyName;
 
-  const create = async () => {
+  const validateAndCreate = () => {
+    setError(null);
+    if (!companyId) {
+      setError("Por favor, selecione uma empresa na lista acima antes de criar a proposta.");
+      document.getElementById("company-card")?.scrollIntoView({ behavior: "smooth" });
+      return;
+    }
+
+    const finalTitle =
+      title.trim() ||
+      `${SERVICE_LABELS[service]} para ${effectiveCompanyName || "cliente"}`;
+
+    if (finalTitle.length < 2) {
+      setError("O título da proposta deve ter pelo menos 2 caracteres.");
+      return;
+    }
+    if (finalTitle.length > 200) {
+      setError("O título da proposta não pode exceder 200 caracteres.");
+      return;
+    }
+
+    void create(finalTitle);
+  };
+
+  const create = async (finalTitle: string) => {
     setError(null);
     setCreating(true);
     try {
       const { data } = await api.post<ProposalDTO>("/proposals", {
         companyId,
-        title:
-          title.trim() ||
-          `${SERVICE_LABELS[service]} para ${effectiveCompanyName || "cliente"}`,
+        title: finalTitle,
         selectedService: service
       });
       navigate(`/app/proposals/${data.id}`);
@@ -83,18 +105,35 @@ export function NewProposalPage() {
         </div>
       </div>
 
-      {error ? <div className="alert-error">{error}</div> : null}
+      {error ? (
+        <div className="alert-error" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <AlertCircle size={18} />
+          <span>{error}</span>
+        </div>
+      ) : null}
 
-      <div className="card">
+      <div className="card" id="company-card">
         <div className="card-header">
           <h2>
-            <Building2 size={16} style={{ verticalAlign: "-3px" }} /> Empresa
+            <Building2 size={16} style={{ verticalAlign: "-3px" }} /> 1. Selecionar Empresa
           </h2>
         </div>
         <div className="card-body section-stack">
           {companyId ? (
-            <div className="inline-actions" style={{ justifyContent: "space-between" }}>
-              <strong>{effectiveCompanyName || companyId}</strong>
+            <div
+              className="inline-actions"
+              style={{
+                justifyContent: "space-between",
+                background: "#f0fdf4",
+                border: "1px solid #bbf7d0",
+                padding: "10px 14px",
+                borderRadius: 8
+              }}
+            >
+              <div>
+                <strong style={{ color: "#166534" }}>✓ Empresa selecionada:</strong>{" "}
+                <span>{effectiveCompanyName || companyId}</span>
+              </div>
               <button
                 type="button"
                 className="btn btn-sm"
@@ -108,17 +147,40 @@ export function NewProposalPage() {
             </div>
           ) : (
             <>
+              <div
+                style={{
+                  padding: "8px 12px",
+                  background: "#fffbeb",
+                  border: "1px solid #fde68a",
+                  borderRadius: 6,
+                  color: "#92400e",
+                  fontSize: 13
+                }}
+              >
+                ⚠️ Nenhuma empresa selecionada no momento. Digite para buscar e clique no botão <strong>Selecionar</strong> ao lado da empresa desejada.
+              </div>
               <div className="input-with-icon">
                 <Search size={16} aria-hidden="true" />
                 <input
                   className="input"
                   placeholder="Buscar empresa pelo nome..."
                   value={search}
-                  onChange={(event) => setSearch(event.target.value)}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    if (error) setError(null);
+                  }}
                 />
               </div>
               {companiesQuery.isLoading ? (
                 <LoadingState />
+              ) : (companiesQuery.data?.items ?? []).length === 0 ? (
+                <div className="muted small" style={{ padding: "16px 0", textAlign: "center" }}>
+                  Nenhuma empresa encontrada com esse termo.{" "}
+                  <Link to="/app/search" style={{ color: "#2563eb", textDecoration: "underline" }}>
+                    Faça uma nova busca
+                  </Link>{" "}
+                  para descobrir mais empresas.
+                </div>
               ) : (
                 <div className="table-wrap">
                   <table className="table">
@@ -126,7 +188,7 @@ export function NewProposalPage() {
                       {(companiesQuery.data?.items ?? []).map((company) => (
                         <tr key={company.id}>
                           <td>
-                            {company.name}
+                            <strong>{company.name}</strong>
                             <div className="muted small">
                               {[company.category, company.city]
                                 .filter(Boolean)
@@ -136,10 +198,11 @@ export function NewProposalPage() {
                           <td style={{ width: 120, textAlign: "right" }}>
                             <button
                               type="button"
-                              className="btn btn-sm"
+                              className="btn btn-primary btn-sm"
                               onClick={() => {
                                 setCompanyId(company.id);
                                 setCompanyName(company.name);
+                                setError(null);
                               }}
                             >
                               Selecionar
@@ -159,22 +222,28 @@ export function NewProposalPage() {
       <div className="card">
         <div className="card-header">
           <h2>
-            <FileText size={16} style={{ verticalAlign: "-3px" }} /> Proposta
+            <FileText size={16} style={{ verticalAlign: "-3px" }} /> 2. Detalhes da Proposta
           </h2>
         </div>
         <div className="card-body section-stack">
           <div className="field">
-            <label htmlFor="proposal-title">Título</label>
+            <label htmlFor="proposal-title">Título do Orçamento / Proposta</label>
             <input
               id="proposal-title"
               className="input"
               placeholder={`Ex.: ${SERVICE_LABELS[service]} para ${effectiveCompanyName || "..."}`}
               value={title}
-              onChange={(event) => setTitle(event.target.value)}
+              onChange={(event) => {
+                setTitle(event.target.value);
+                if (error) setError(null);
+              }}
             />
+            <span className="muted small">
+              Se deixado em branco, será preenchido automaticamente com o serviço e o nome da empresa.
+            </span>
           </div>
           <div className="field">
-            <label htmlFor="proposal-service">Serviço</label>
+            <label htmlFor="proposal-service">Serviço Principal</label>
             <select
               id="proposal-service"
               className="input"
@@ -188,14 +257,15 @@ export function NewProposalPage() {
               ))}
             </select>
           </div>
-          <div className="inline-actions">
+          <div className="inline-actions" style={{ marginTop: 8 }}>
             <button
               type="button"
               className="btn btn-primary"
-              disabled={!companyId || creating}
-              onClick={() => void create()}
+              disabled={creating}
+              onClick={() => validateAndCreate()}
             >
-              {creating ? "Criando..." : "Criar proposta"}
+              {creating ? <span className="spinner spinner-sm" /> : null}
+              {creating ? "Criando proposta..." : "Criar proposta ➔"}
             </button>
             <button
               type="button"

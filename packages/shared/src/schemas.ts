@@ -281,10 +281,15 @@ export type ListCreditTransactionsQuery = z.infer<
 const money = z.number().min(-1_000_000).max(10_000_000);
 
 export const createProposalSchema = z.object({
-  companyId: z.string().min(1),
+  companyId: z.string({ required_error: "Selecione uma empresa para a proposta" }).min(1, "Selecione uma empresa para a proposta"),
   opportunityId: z.string().min(1).optional().nullable(),
-  title: z.string().min(2).max(200),
-  selectedService: z.enum(enumValues(RecommendedService))
+  title: z
+    .string({ required_error: "O título da proposta é obrigatório" })
+    .min(2, "O título da proposta deve ter pelo menos 2 caracteres")
+    .max(200, "O título não pode exceder 200 caracteres"),
+  selectedService: z.enum(enumValues(RecommendedService), {
+    required_error: "Selecione um serviço válido"
+  })
 });
 export type CreateProposalInput = z.infer<typeof createProposalSchema>;
 
