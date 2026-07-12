@@ -186,15 +186,19 @@ export async function processCompanyDiscovery(
       await job.updateProgress(Math.round((position / unique.length) * 100));
     }
 
-    const isRealData = provider.name === "google";
+    const dataSourceByProvider: Record<string, "GOOGLE_PLACES" | "GEOAPIFY" | "MOCK"> = {
+      google: "GOOGLE_PLACES",
+      geoapify: "GEOAPIFY"
+    };
+    const dataSource = dataSourceByProvider[provider.name] ?? "MOCK";
     await prisma.search.update({
       where: { id: searchId },
       data: {
         totalCompanies: companyIds.length,
         processedCompanies: 0,
-        dataSource: isRealData ? "GOOGLE_PLACES" : "MOCK",
+        dataSource,
         providerName: provider.name,
-        isDemoData: !isRealData,
+        isDemoData: dataSource === "MOCK",
         collectedAt: new Date(),
         providerRequestId: runToken,
         providerMetadata: {

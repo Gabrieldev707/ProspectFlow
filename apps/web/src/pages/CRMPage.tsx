@@ -1,4 +1,3 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowRight,
   CheckCircle2,
@@ -13,33 +12,21 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   OpportunityStatus,
-  type CRMBoardColumnDTO
+  type OpportunityDTO
 } from "@prospectflow/shared";
 import { ScoreBadge, ServiceBadge } from "../components/badges.js";
+import { StatusTransitionDialog } from "../components/StatusTransitionDialog.js";
 import { ErrorState, LoadingState } from "../components/states.js";
-import { api, apiErrorMessage } from "../lib/api.js";
+import { useCRMBoard } from "../hooks/use-crm-intelligence.js";
+import { apiErrorMessage } from "../lib/api.js";
 import { OPPORTUNITY_STATUS_LABELS } from "../lib/labels.js";
 
 export function CRMPage() {
-  const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [hideEmpty, setHideEmpty] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedOpportunity, setSelectedOpportunity] = useState<OpportunityDTO | null>(null);
 
-  const boardQuery = useQuery({
-    queryKey: ["crm-board"],
-    queryFn: async () => (await api.get<CRMBoardColumnDTO[]>("/crm/board")).data
-  });
-
-  const moveMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: OpportunityStatus }) =>
-      (await api.patch(`/opportunities/${id}`, { status })).data,
-    onSuccess: () => {
-      setActionError(null);
-      void queryClient.invalidateQueries({ queryKey: ["crm-board"] });
-    },
-    onError: (error) => setActionError(apiErrorMessage(error))
-  });
+  const boardQuery = useCRMBoard();
 
   if (boardQuery.isLoading) {
     return (
@@ -138,8 +125,6 @@ export function CRMPage() {
         </div>
       </section>
 
-      {actionError ? <div className="alert-error" role="alert">{actionError}</div> : null}
-
       <section className="workspace-toolbar" aria-label="Filtros do CRM">
         <div className="search-control">
           <Search size={16} aria-hidden="true" />
@@ -189,8 +174,6 @@ export function CRMPage() {
                 </div>
               ) : (
                 column.opportunities.map((opportunity) => {
-                  const isMoving =
-                    moveMutation.isPending && moveMutation.variables?.id === opportunity.id;
                   return (
                     <article key={opportunity.id} className="kanban-card">
                       <div className="kanban-card-heading">
@@ -217,27 +200,9 @@ export function CRMPage() {
                       </div>
 
                       <div className="kanban-card-footer">
-                        <label className="sr-only" htmlFor={`status-${opportunity.id}`}>
-                          Mover {opportunity.company.name} para outra etapa
-                        </label>
-                        <select
-                          id={`status-${opportunity.id}`}
-                          className="select select-compact"
-                          value={opportunity.status}
-                          disabled={isMoving}
-                          onChange={(event) =>
-                            moveMutation.mutate({
-                              id: opportunity.id,
-                              status: event.target.value as OpportunityStatus
-                            })
-                          }
-                        >
-                          {Object.values(OpportunityStatus).map((status) => (
-                            <option key={status} value={status}>
-                              {OPPORTUNITY_STATUS_LABELS[status]}
-                            </option>
-                          ))}
-                        </select>
+                        <button type="button" className="btn btn-sm" onClick={() => setSelectedOpportunity(opportunity)}>
+                          Mover etapa
+                        </button>
                         <Link
                           className="kanban-open"
                           to={`/app/companies/${opportunity.companyId}`}
@@ -254,6 +219,11 @@ export function CRMPage() {
           </section>
         ))}
       </div>
+      <StatusTransitionDialog
+        open={selectedOpportunity !== null}
+        opportunity={selectedOpportunity}
+        onClose={() => setSelectedOpportunity(null)}
+      />
     </main>
   );
 }

@@ -6,6 +6,8 @@ import {
 } from "@prospectflow/database";
 import {
   BusinessStatus,
+  WebsitePresence,
+  capabilitiesForProvider,
   opportunityScoringService,
   serviceRecommendationEngine,
   type OpportunityScoringJobData,
@@ -37,7 +39,6 @@ function buildWebsiteInput(
   if (!analysis || analysis.status === "PENDING") {
     // Analysis unavailable: neutral input (adds no signals either way).
     return {
-      exists: true,
       analysisAvailable: false,
       isDown: false,
       hasSsl: websiteUrl.startsWith("https"),
@@ -53,7 +54,6 @@ function buildWebsiteInput(
 
   if (analysis.status === "UNREACHABLE" || analysis.status === "FAILED") {
     return {
-      exists: true,
       analysisAvailable: true,
       isDown: true,
       hasSsl: false,
@@ -68,7 +68,6 @@ function buildWebsiteInput(
   }
 
   return {
-    exists: true,
     analysisAvailable: true,
     isDown: false,
     hasSsl: analysis.hasSsl ?? false,
@@ -119,6 +118,12 @@ export async function processOpportunityScoring(
   const latestAnalysis = company.websiteAnalyses[0] ?? null;
   const websiteInput = buildWebsiteInput(company.websiteUrl, latestAnalysis);
 
+  // Provider not returning a URL is UNKNOWN — never proof of absence.
+  // VERIFIED_ABSENT is reserved for a future active verification step.
+  const websitePresence = company.websiteUrl
+    ? WebsitePresence.PRESENT
+    : WebsitePresence.UNKNOWN;
+
   const scoringInput: ScoringInput = {
     business: {
       rating: company.rating,
@@ -131,7 +136,11 @@ export async function processOpportunityScoring(
       hasFullAddress: Boolean(company.addressLine && company.city),
       isNationalFranchise: false
     },
-    website: websiteInput
+    websitePresence,
+    website: websiteInput,
+    // The record must not be penalized for fields its source never offers
+    // (Geoapify/OSM has no ratings or review counts).
+    capabilities: capabilitiesForProvider(company.externalProvider)
   };
 
   const scoring = opportunityScoringService.score(scoringInput);

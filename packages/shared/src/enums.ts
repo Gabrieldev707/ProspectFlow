@@ -120,10 +120,24 @@ export type WebsiteAnalysisStatus =
 
 export const SearchDataSource = {
   GOOGLE_PLACES: "GOOGLE_PLACES",
+  GEOAPIFY: "GEOAPIFY",
   MOCK: "MOCK",
   IMPORTED: "IMPORTED"
 } as const;
 export type SearchDataSource = (typeof SearchDataSource)[keyof typeof SearchDataSource];
+
+/**
+ * Explicit website knowledge states. A provider not returning a URL is
+ * NEVER proof that the business has no website — that is UNKNOWN.
+ * VERIFIED_ABSENT is reserved for a dedicated verification step that
+ * actively searches for a site and finds no reliable result.
+ */
+export const WebsitePresence = {
+  PRESENT: "PRESENT",
+  UNKNOWN: "UNKNOWN",
+  VERIFIED_ABSENT: "VERIFIED_ABSENT"
+} as const;
+export type WebsitePresence = (typeof WebsitePresence)[keyof typeof WebsitePresence];
 
 export const BusinessStatus = {
   OPERATIONAL: "OPERATIONAL",

@@ -1,10 +1,13 @@
-import { PRIORITY_THRESHOLDS } from "../constants.js";
+import { DEFAULT_PROVIDER_CAPABILITIES, PRIORITY_THRESHOLDS } from "../constants.js";
 import {
   BusinessStatus,
   ConfidenceLevel,
   OpportunityPriority,
-  type ConfidenceLevel as ConfidenceLevelValue
+  WebsitePresence,
+  type ConfidenceLevel as ConfidenceLevelValue,
+  type WebsitePresence as WebsitePresenceValue
 } from "../enums.js";
+import { type PlacesProviderCapabilities } from "../types.js";
 
 export type ScoreBreakdownCategory =
   | "DIGITAL"
@@ -34,7 +37,6 @@ export interface ScoringBusinessInput {
 }
 
 export interface ScoringWebsiteInput {
-  exists: boolean;
   analysisAvailable: boolean;
   isDown: boolean;
   hasSsl: boolean;
@@ -49,7 +51,16 @@ export interface ScoringWebsiteInput {
 
 export interface ScoringInput {
   business: ScoringBusinessInput;
+  /**
+   * Explicit website knowledge state. A provider not returning a URL is
+   * UNKNOWN — never treated as proof of absence. VERIFIED_ABSENT requires
+   * a dedicated verification step.
+   */
+  websitePresence: WebsitePresenceValue;
+  /** Technical analysis of the site — only meaningful when PRESENT. */
   website: ScoringWebsiteInput | null;
+  /** What the source provider is able to supply (defaults to full). */
+  capabilities?: PlacesProviderCapabilities;
 }
 
 export interface ScoringResult {
@@ -71,10 +82,23 @@ function signal(input: SignalInput): ScoreBreakdownItem {
   return { ...input, reason: input.reason ?? input.label };
 }
 
+interface MissingInformation {
+  /** Everything unknown about the record — always shown to the user. */
+  display: string[];
+  /** Only the gaps the provider could have filled — drives confidence. */
+  confidenceRelevantCount: number;
+}
+
 export class OpportunityScoringService {
   score(input: ScoringInput): ScoringResult {
-    const { business, website } = input;
-    const missingInformation = this.collectMissingInformation(business, website);
+    const { business, website, websitePresence } = input;
+    const capabilities = input.capabilities ?? DEFAULT_PROVIDER_CAPABILITIES;
+    const missing = this.collectMissingInformation(
+      business,
+      website,
+      websitePresence,
+      capabilities
+    );
 
     if (business.businessStatus === BusinessStatus.CLOSED_PERMANENTLY) {
       const breakdown = [
@@ -85,20 +109,20 @@ export class OpportunityScoringService {
           value: -100
         })
       ];
-      return this.result(0, breakdown, missingInformation);
+      return this.result(0, breakdown, missing);
     }
 
     const breakdown: ScoreBreakdownItem[] = [];
-    this.collectWebsiteSignals(website, breakdown);
+    this.collectWebsiteSignals(websitePresence, website, breakdown);
     this.collectBusinessSignals(business, breakdown);
-    this.collectRiskSignals(business, website, breakdown);
-    this.collectNoWebsiteBonus(business, website, breakdown);
+    this.collectRiskSignals(business, websitePresence, breakdown);
+    this.collectValidationBonus(business, websitePresence, capabilities, breakdown);
 
     const raw = breakdown.reduce((sum, item) => sum + item.value, 0);
     return this.result(
       Math.max(0, Math.min(100, Math.round(raw))),
       breakdown,
-      missingInformation
+      missing
     );
   }
 
@@ -112,7 +136,7 @@ export class OpportunityScoringService {
   private result(
     score: number,
     breakdown: ScoreBreakdownItem[],
-    missingInformation: string[]
+    missing: MissingInformation
   ): ScoringResult {
     const positivePoints = breakdown
       .filter((item) => item.value > 0)
@@ -120,7 +144,10 @@ export class OpportunityScoringService {
     const negativePoints = breakdown
       .filter((item) => item.value < 0)
       .reduce((sum, item) => sum + item.value, 0);
-    const confidence = this.confidenceFor(missingInformation.length);
+    // Confidence only counts gaps the provider COULD have filled — a field
+    // the source never offers (e.g., ratings on OSM data) is still listed
+    // as missing information but does not degrade confidence.
+    const confidence = this.confidenceFor(missing.confidenceRelevantCount);
 
     return {
       score,
@@ -129,8 +156,8 @@ export class OpportunityScoringService {
       positivePoints,
       negativePoints,
       confidence,
-      confidenceReason: this.confidenceReason(confidence, missingInformation),
-      missingInformation,
+      confidenceReason: this.confidenceReason(confidence, missing.display),
+      missingInformation: missing.display,
       reasons: breakdown.filter((item) => item.value > 0).map((item) => item.reason),
       risks: breakdown.filter((item) => item.value < 0).map((item) => item.reason)
     };
@@ -158,31 +185,67 @@ export class OpportunityScoringService {
 
   private collectMissingInformation(
     business: ScoringBusinessInput,
-    website: ScoringWebsiteInput | null
-  ): string[] {
-    const missing: string[] = [];
-    if (business.rating === null) missing.push("nota");
-    if (business.reviewsCount === null) missing.push("quantidade de avaliações");
-    if (business.businessStatus === null) missing.push("status do negócio");
-    if (!business.hasPhone && !business.hasWhatsapp && !business.hasEmail) {
-      missing.push("canal de contato");
+    website: ScoringWebsiteInput | null,
+    websitePresence: WebsitePresenceValue,
+    capabilities: PlacesProviderCapabilities
+  ): MissingInformation {
+    const display: string[] = [];
+    let confidenceRelevantCount = 0;
+
+    const add = (label: string, providerCouldSupply: boolean) => {
+      display.push(label);
+      if (providerCouldSupply) confidenceRelevantCount += 1;
+    };
+
+    if (business.rating === null) add("nota", capabilities.ratings);
+    if (business.reviewsCount === null) {
+      add("quantidade de avaliações", capabilities.reviewsCount);
     }
-    if (!business.hasInstagram) missing.push("Instagram");
-    if (!business.hasFullAddress) missing.push("endereço completo");
-    if (website?.exists && !website.analysisAvailable) missing.push("análise do site");
-    return missing;
+    if (business.businessStatus === null) {
+      add("status do negócio", capabilities.reliableBusinessStatus);
+    }
+    if (!business.hasPhone && !business.hasWhatsapp && !business.hasEmail) {
+      add("canal de contato", true);
+    }
+    if (!business.hasInstagram) add("Instagram", true);
+    if (!business.hasFullAddress) add("endereço completo", true);
+    if (websitePresence === WebsitePresence.UNKNOWN) {
+      add("presença digital", true);
+    }
+    if (
+      websitePresence === WebsitePresence.PRESENT &&
+      website &&
+      !website.analysisAvailable
+    ) {
+      add("análise do site", true);
+    }
+
+    return { display, confidenceRelevantCount };
   }
 
   private collectWebsiteSignals(
+    websitePresence: WebsitePresenceValue,
     website: ScoringWebsiteInput | null,
     breakdown: ScoreBreakdownItem[]
   ): void {
-    if (!website || !website.exists) {
+    // Absence of a URL in the provider is NOT proof of absence of a site.
+    // Full weight (+30) only when a verification step confirmed it; the
+    // UNKNOWN state gets a much smaller, honest signal.
+    if (websitePresence === WebsitePresence.VERIFIED_ABSENT) {
       breakdown.push(signal({
-        code: "DIGITAL_NO_WEBSITE",
-        label: "Empresa sem site",
+        code: "DIGITAL_NO_WEBSITE_VERIFIED",
+        label: "Empresa sem site (ausência verificada)",
         category: "DIGITAL",
         value: 30
+      }));
+      return;
+    }
+    if (websitePresence === WebsitePresence.UNKNOWN || !website) {
+      breakdown.push(signal({
+        code: "DIGITAL_WEBSITE_UNKNOWN",
+        label: "Nenhum site encontrado nas fontes consultadas",
+        category: "DIGITAL",
+        value: 12
       }));
       return;
     }
@@ -237,7 +300,7 @@ export class OpportunityScoringService {
 
   private collectRiskSignals(
     business: ScoringBusinessInput,
-    website: ScoringWebsiteInput | null,
+    websitePresence: WebsitePresenceValue,
     breakdown: ScoreBreakdownItem[]
   ): void {
     const hasAnyContact = business.hasPhone || business.hasWhatsapp || business.hasEmail;
@@ -255,7 +318,7 @@ export class OpportunityScoringService {
       business.hasEmail,
       business.hasInstagram,
       business.hasFullAddress,
-      website?.exists ?? false,
+      websitePresence === WebsitePresence.PRESENT,
       (business.reviewsCount ?? 0) > 0
     ].filter(Boolean).length;
     if (dataPoints <= 1) {
@@ -276,24 +339,58 @@ export class OpportunityScoringService {
     }
   }
 
-  private collectNoWebsiteBonus(
+  /**
+   * Business validation is SEPARATE from digital opportunity: phone,
+   * address and social presence can validate that the business exists and
+   * is reachable, but they can never prove it has no website. The full
+   * bonus therefore requires VERIFIED_ABSENT; UNKNOWN gets a very reduced
+   * bonus at most.
+   */
+  private collectValidationBonus(
     business: ScoringBusinessInput,
-    website: ScoringWebsiteInput | null,
+    websitePresence: WebsitePresenceValue,
+    capabilities: PlacesProviderCapabilities,
     breakdown: ScoreBreakdownItem[]
   ): void {
-    if (website?.exists) return;
-    const strongReputation =
-      (business.rating ?? 0) >= 4.5 && (business.reviewsCount ?? 0) >= 100;
+    if (websitePresence === WebsitePresence.PRESENT) return;
+
     const reachable = business.hasPhone || business.hasWhatsapp || business.hasInstagram;
-    if (strongReputation && reachable) {
+    if (!reachable) return;
+
+    // Validation of the business itself (side A of the split):
+    // - reputation when the provider offers ratings;
+    // - a contactability proxy when it structurally cannot (OSM sources),
+    //   so the record is not penalized for a field that never exists there.
+    const reputationValidated =
+      (business.rating ?? 0) >= 4.5 && (business.reviewsCount ?? 0) >= 100;
+    const proxyValidated =
+      !capabilities.ratings &&
+      business.hasPhone &&
+      business.hasFullAddress &&
+      (business.hasInstagram || business.hasWhatsapp);
+
+    if (!reputationValidated && !proxyValidated) return;
+
+    if (websitePresence === WebsitePresence.VERIFIED_ABSENT) {
       breakdown.push(signal({
         code: "BUSINESS_VALIDATED_WITHOUT_WEBSITE",
-        label: "Negócio validado pelo público sem presença web própria",
+        label: "Negócio validado sem site (ausência verificada)",
         category: "BUSINESS",
         value: 25,
         reason: "Negócio validado pelo público sem nenhuma presença web própria"
       }));
+      return;
     }
+
+    // UNKNOWN: the business is validated, but nothing proves it lacks a
+    // site — only a small fraction of the old +25 applies.
+    breakdown.push(signal({
+      code: "BUSINESS_VALIDATED_PRESENCE_UNKNOWN",
+      label: "Negócio validado, presença digital não confirmada",
+      category: "BUSINESS",
+      value: 8,
+      reason: "Negócio validado e alcançável, sem presença digital confirmada nas fontes"
+    }));
   }
 
   private isModernAndStrong(website: ScoringWebsiteInput): boolean {

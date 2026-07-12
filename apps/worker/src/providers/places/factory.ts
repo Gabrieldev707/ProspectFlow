@@ -1,5 +1,6 @@
 import { loadEnv } from "@prospectflow/config";
 import { SEARCH_ERROR_CODES, type PlacesProvider } from "@prospectflow/shared";
+import { GeoapifyPlacesProvider } from "./geoapify-places-provider.js";
 import { GooglePlacesProvider } from "./google-places-provider.js";
 import { MockPlacesProvider } from "./mock-places-provider.js";
 
@@ -23,6 +24,23 @@ export function getPlacesProvider(): PlacesProvider {
   if (provider) return provider;
 
   const env = loadEnv();
+
+  // Geoapify (OSM-based) is the default provider. A missing key only fails
+  // here — at collection time — never at process startup, so features that
+  // do not depend on external search keep working.
+  if (env.PLACES_PROVIDER === "geoapify") {
+    if (!env.GEOAPIFY_API_KEY) {
+      throw new PlacesConfigurationError(
+        "GEOAPIFY_API_KEY ausente — pesquisas reais estão desabilitadas"
+      );
+    }
+    provider = new GeoapifyPlacesProvider({
+      apiKey: env.GEOAPIFY_API_KEY,
+      timeoutMs: env.PLACES_REQUEST_TIMEOUT_MS,
+      maxRetries: env.PLACES_MAX_RETRIES
+    });
+    return provider;
+  }
 
   if (env.PLACES_PROVIDER === "google") {
     if (!env.GOOGLE_PLACES_API_KEY) {

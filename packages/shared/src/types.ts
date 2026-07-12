@@ -61,6 +61,20 @@ export interface PlacesProvider {
   getCompanyDetails(externalId: string): Promise<ExternalCompanyDetails | null>;
 }
 
+/**
+ * What each provider is able to supply. The scoring engine uses this to
+ * avoid penalizing a record for fields the provider simply does not offer
+ * (e.g., OSM-based sources have no ratings at all).
+ */
+export interface PlacesProviderCapabilities {
+  ratings: boolean;
+  reviewsCount: boolean;
+  reliableBusinessStatus: boolean;
+  website: boolean;
+  phone: boolean;
+  openingHours: boolean;
+}
+
 /** Request/cost accounting for paid providers (spec section 7). */
 export interface PlacesProviderMetrics {
   searchRequestCount: number;

@@ -155,7 +155,7 @@ export class ServiceRecommendationEngine {
           alternatives: [RecommendedService.LANDING_PAGE, RecommendedService.CATALOG],
           confidence: input.category ? ConfidenceLevel.HIGH : ConfidenceLevel.MEDIUM,
           reasons: [
-            "Empresa consolidada sem site próprio",
+            "Empresa consolidada sem site encontrado nas fontes consultadas",
             "A reputação local indica necessidade de autoridade digital"
           ],
           missingInformation,
@@ -168,7 +168,7 @@ export class ServiceRecommendationEngine {
         alternatives: [RecommendedService.INSTITUTIONAL_WEBSITE, RecommendedService.SOCIAL_MEDIA_PAGE],
         confidence: input.category ? ConfidenceLevel.MEDIUM : ConfidenceLevel.LOW,
         reasons: [
-          "Empresa sem site",
+          "Nenhum site encontrado nas fontes consultadas",
           "Uma página objetiva pode apresentar o negócio e facilitar o contato"
         ],
         missingInformation,

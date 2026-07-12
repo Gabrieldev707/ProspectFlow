@@ -158,7 +158,10 @@ export function SearchDetailPage() {
           <>
             <span className="badge badge-green">Resultados reais</span>
             <span className="muted small">
-              Fonte: Google Places
+              Fonte:{" "}
+              {search.dataSource === "GEOAPIFY"
+                ? "Geoapify · dados © OpenStreetMap contributors"
+                : "Google Places"}
               {search.collectedAt
                 ? ` · Coletado em: ${formatDateTime(search.collectedAt)}`
                 : ""}

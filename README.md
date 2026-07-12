@@ -27,7 +27,7 @@ Do primeiro sinal até o fechamento, cada oportunidade pode ser acompanhada em u
 
 ## Principais recursos
 
-- Pesquisa de empresas **reais via Google Places** por cidade, bairro, raio e segmento (mocks apenas em testes);
+- Pesquisa de empresas **reais via Geoapify (OpenStreetMap)** — free tier sem cartão — com **Google Places como opção**; mocks apenas em testes;
 - rastreabilidade da fonte de dados: cada pesquisa registra origem, data de coleta, requisições e custo estimado;
 - enriquecimento de dados e análise técnica de websites em background;
 - score de oportunidade de `0–100`, com composição rastreável, confiança e prioridade;
@@ -72,7 +72,7 @@ company-discovery → company-enrichment → website-analysis
 | API | Fastify 5, Zod, JWT, Swagger | autenticação, regras de negócio e endpoints REST |
 | Worker | BullMQ, Redis, Pino | descoberta, enriquecimento, análise e scoring |
 | Dados | PostgreSQL 16, Prisma 6 | persistência multi-tenant, créditos e histórico |
-| Coleta | Google Places API (New) | empresas reais com controle de custo por etapa |
+| Coleta | Geoapify (OpenStreetMap) padrão · Google Places opcional | empresas reais com controle de custo por etapa |
 | Conteúdo | Sistema de regras e templates internos | diagnósticos, mensagens e propostas (sem IA) |
 | PDF | playwright-core + Chrome/Edge local | exportação de propostas em A4 |
 | Infra | pnpm workspaces, Docker Compose, Nginx | monorepo, build e execução local |
@@ -148,12 +148,15 @@ O seed também cria a pesquisa de exemplo **“Clínicas odontológicas em Moema
 
 Copie `.env.example` para `.env`.
 
-> **Dados reais são obrigatórios no fluxo normal.** O Google Places é a única fonte de empresas em desenvolvimento e produção. Sem uma chave válida, a pesquisa falha com uma mensagem clara na interface — não existe fallback silencioso para mocks (permitidos apenas com `NODE_ENV=test` ou `ALLOW_MOCK_PROVIDERS=true`).
+> **Dados reais são obrigatórios no fluxo normal.** Sem uma chave válida do provider ativo, a pesquisa falha com uma mensagem clara na interface — não existe fallback silencioso para mocks (permitidos apenas com `NODE_ENV=test` ou `ALLOW_MOCK_PROVIDERS=true`).
+
+O provider padrão é a **Geoapify** (dados © OpenStreetMap contributors): crie uma chave gratuita em [myprojects.geoapify.com](https://myprojects.geoapify.com) — o free tier (~3.000 créditos/dia) não exige cartão. O **Google Places** permanece disponível como opção premium (`PLACES_PROVIDER=google`), trazendo de volta nota e quantidade de avaliações — campos que não existem em dados OSM. O scoring se adapta automaticamente às capacidades de cada provider.
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
-| `PLACES_PROVIDER` | `google` | fonte de empresas (`google`; `mock` somente em testes) |
-| `GOOGLE_PLACES_API_KEY` | — | chave da Places API (New) — nunca exposta ao frontend |
+| `PLACES_PROVIDER` | `geoapify` | fonte de empresas (`geoapify` ou `google`; `mock` somente em testes) |
+| `GEOAPIFY_API_KEY` | — | chave Geoapify (Places + Geocoding) — nunca exposta ao frontend |
+| `GOOGLE_PLACES_API_KEY` | — | chave da Places API (New), usada quando `PLACES_PROVIDER=google` |
 | `ALLOW_MOCK_PROVIDERS` | `false` | libera mocks fora de `NODE_ENV=test` (não usar em produção) |
 | `PLACES_REQUEST_TIMEOUT_MS` | `15000` | timeout por requisição ao provider |
 | `PLACES_MAX_RETRIES` | `2` | tentativas extras em erros 429/5xx |

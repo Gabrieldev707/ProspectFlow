@@ -1,4 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
 import {
   ArrowRight,
   Building2,
@@ -27,19 +26,21 @@ import {
   XAxis,
   YAxis
 } from "recharts";
-import {
-  type CRMActivityDTO,
-  type DashboardCitySliceDTO,
-  type DashboardFunnelStageDTO,
-  type DashboardServiceSliceDTO,
-  type DashboardSummaryDTO
-} from "@prospectflow/shared";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
-import { api, apiErrorMessage } from "../lib/api.js";
+import {
+  useDashboardCities,
+  useDashboardFunnel,
+  useDashboardServices,
+  useDashboardSummary,
+  useRecentActivities
+} from "../hooks/use-crm-intelligence.js";
+import { apiErrorMessage } from "../lib/api.js";
+import { formatNullableRate } from "../lib/crm-presentation.js";
 import {
   ACTIVITY_TYPE_LABELS,
   OPPORTUNITY_STATUS_LABELS,
   SERVICE_LABELS,
+  formatCurrency,
   formatDateTime
 } from "../lib/labels.js";
 
@@ -48,8 +49,6 @@ const CHART = {
   grid: "#e9edf2",
   ink: "#52565e"
 };
-
-type RecentActivity = CRMActivityDTO & { companyName: string };
 
 interface HorizontalBarChartProps {
   data: { label: string; count: number }[];
@@ -101,26 +100,11 @@ function percentage(value: number, total: number): number {
 }
 
 export function DashboardPage() {
-  const summaryQuery = useQuery({
-    queryKey: ["dashboard", "summary"],
-    queryFn: async () => (await api.get<DashboardSummaryDTO>("/dashboard/summary")).data
-  });
-  const funnelQuery = useQuery({
-    queryKey: ["dashboard", "funnel"],
-    queryFn: async () => (await api.get<DashboardFunnelStageDTO[]>("/dashboard/funnel")).data
-  });
-  const servicesQuery = useQuery({
-    queryKey: ["dashboard", "services"],
-    queryFn: async () => (await api.get<DashboardServiceSliceDTO[]>("/dashboard/services")).data
-  });
-  const citiesQuery = useQuery({
-    queryKey: ["dashboard", "cities"],
-    queryFn: async () => (await api.get<DashboardCitySliceDTO[]>("/dashboard/cities")).data
-  });
-  const activitiesQuery = useQuery({
-    queryKey: ["dashboard", "recent-activities"],
-    queryFn: async () => (await api.get<RecentActivity[]>("/dashboard/recent-activities")).data
-  });
+  const summaryQuery = useDashboardSummary();
+  const funnelQuery = useDashboardFunnel();
+  const servicesQuery = useDashboardServices();
+  const citiesQuery = useDashboardCities();
+  const activitiesQuery = useRecentActivities();
 
   const summary = summaryQuery.data;
   const allQueries = [summaryQuery, funnelQuery, servicesQuery, citiesQuery, activitiesQuery];
@@ -169,8 +153,12 @@ export function DashboardPage() {
   const hasData = (summary?.totalOpportunities ?? 0) > 0;
   const total = summary?.totalOpportunities ?? 0;
   const contactRate = percentage(summary?.contacted ?? 0, total);
-  const responseRate = percentage(summary?.replied ?? 0, summary?.contacted ?? 0);
-  const winRate = percentage(summary?.won ?? 0, summary?.proposals ?? 0);
+  const responseRate = summary?.responseRate ?? null;
+  const meetingRate = summary?.meetingRate ?? null;
+  const winRate = summary?.closingRate ?? null;
+  const responseRateLabel = formatNullableRate(responseRate);
+  const meetingRateLabel = formatNullableRate(meetingRate);
+  const winRateLabel = formatNullableRate(winRate);
   const topService = servicesData[0];
   const topCity = citiesData[0];
 
@@ -178,7 +166,7 @@ export function DashboardPage() {
     {
       label: "Oportunidades",
       value: total,
-      detail: `${summary?.veryHighOpportunities ?? 0} com prioridade muito alta`,
+      detail: `${summary?.newOpportunities ?? 0} novas · ${summary?.contactReady ?? 0} prontas`,
       icon: Target,
       tone: "blue"
     },
@@ -192,14 +180,14 @@ export function DashboardPage() {
     {
       label: "Empresas sem site",
       value: summary?.companiesWithoutWebsite ?? 0,
-      detail: "potencial claro de abordagem",
+      detail: `${summary?.opportunitiesWithoutContact ?? 0} oportunidades sem contato`,
       icon: Globe2,
       tone: "yellow"
     },
     {
       label: "Vendas ganhas",
       value: summary?.won ?? 0,
-      detail: `${winRate}% das propostas convertidas`,
+      detail: `${formatCurrency(summary?.wonValue)} em propostas ganhas`,
       icon: Trophy,
       tone: "green"
     }
@@ -210,7 +198,8 @@ export function DashboardPage() {
     { label: "Responderam", value: summary?.replied ?? 0, icon: Reply },
     { label: "Reuniões", value: summary?.meetings ?? 0, icon: CalendarCheck },
     { label: "Propostas", value: summary?.proposals ?? 0, icon: FileText },
-    { label: "Ganhas", value: summary?.won ?? 0, icon: Trophy }
+    { label: "Ganhas", value: summary?.won ?? 0, icon: Trophy },
+    { label: "Perdidas", value: summary?.lost ?? 0, icon: FileText }
   ];
 
   return (
@@ -237,7 +226,7 @@ export function DashboardPage() {
           </h2>
           <p>
             {hasData
-              ? `${contactRate}% da sua base já recebeu contato e ${responseRate}% respondeu. Foque nas contas com maior score para acelerar conversões.`
+              ? `${contactRate}% da sua base já recebeu contato. Resposta: ${responseRateLabel} Foque nas contas com maior score para acelerar conversões.`
               : "Descubra empresas, analise sinais digitais e transforme os melhores resultados em conversas comerciais."}
           </p>
           <div className="dashboard-hero-actions">
@@ -292,7 +281,7 @@ export function DashboardPage() {
                 <span className="eyebrow">Conversão</span>
                 <h2>Jornada comercial</h2>
               </div>
-              <span className="dashboard-header-note">{contactRate}% da base já trabalhada</span>
+              <span className="dashboard-header-note">{formatCurrency(summary?.totalProposalValue)} em propostas</span>
             </div>
             <div className="commercial-journey">
               {journey.map(({ label, value, icon: Icon }, index) => (
@@ -339,11 +328,17 @@ export function DashboardPage() {
                   <div><span>Empresas sem presença digital</span><strong>Abordagem prioritária</strong></div>
                   <b>{summary?.companiesWithoutWebsite ?? 0}</b>
                 </div>
+                <div className="dashboard-insight-item">
+                  <span className="metric-icon metric-icon-yellow"><CalendarCheck size={17} /></span>
+                  <div><span>Follow-ups atrasados</span><strong>Precisam de atenção</strong></div>
+                  <b>{summary?.overdueFollowUps ?? 0}</b>
+                </div>
               </div>
               <div className="dashboard-conversion-summary">
                 <div><span>Contato</span><strong>{contactRate}%</strong></div>
-                <div><span>Resposta</span><strong>{responseRate}%</strong></div>
-                <div><span>Fechamento</span><strong>{winRate}%</strong></div>
+                <div><span>Resposta</span><strong>{responseRateLabel}</strong></div>
+                <div><span>Reunião</span><strong>{meetingRateLabel}</strong></div>
+                <div><span>Fechamento</span><strong>{winRateLabel}</strong></div>
               </div>
             </section>
           </div>

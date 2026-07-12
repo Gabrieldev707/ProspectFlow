@@ -20,7 +20,9 @@ const envSchema = z.object({
   JWT_EXPIRES_IN: z.string().default("15m"),
   JWT_REFRESH_EXPIRES_IN: z.string().default("30d"),
 
-  PLACES_PROVIDER: z.enum(["mock", "google"]).default("google"),
+  /** geoapify (padrão, OSM-based) | google (opcional) | mock (somente testes). */
+  PLACES_PROVIDER: z.enum(["geoapify", "google", "mock"]).default("geoapify"),
+  GEOAPIFY_API_KEY: z.string().optional().default(""),
   GOOGLE_PLACES_API_KEY: z.string().optional().default(""),
   /** Mocks are test-only. Real data is mandatory in dev and prod (spec). */
   ALLOW_MOCK_PROVIDERS: z

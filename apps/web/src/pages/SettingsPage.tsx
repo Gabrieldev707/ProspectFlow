@@ -51,9 +51,10 @@ type SettingsTab = "general" | "prospecting" | "integrations" | "credits" | "sec
 interface RuntimeSettingsDTO {
   environment: "development" | "test" | "production";
   places: {
-    provider: "google" | "mock";
+    provider: "geoapify" | "google" | "mock";
     configured: boolean;
     realDataOnly: boolean;
+    attribution: string | null;
   };
   ai: {
     provider: "system" | "openai" | "mock";
@@ -81,7 +82,17 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 function placesProviderLabel(provider: RuntimeSettingsDTO["places"]["provider"]): string {
-  return provider === "google" ? "Google Places" : "Provider de demonstração";
+  if (provider === "geoapify") return "Geoapify (OpenStreetMap)";
+  if (provider === "google") return "Google Places";
+  return "Provider de demonstração";
+}
+
+function placesProviderKeyHint(
+  provider: RuntimeSettingsDTO["places"]["provider"]
+): string {
+  if (provider === "geoapify") return "Defina GEOAPIFY_API_KEY no ambiente do servidor.";
+  if (provider === "google") return "Defina GOOGLE_PLACES_API_KEY no ambiente do servidor.";
+  return "Habilite ALLOW_MOCK_PROVIDERS apenas em testes.";
 }
 
 function aiProviderLabel(provider: RuntimeSettingsDTO["ai"]["provider"]): string {
@@ -320,9 +331,16 @@ export function SettingsPage() {
                   <article className="integration-card">
                     <div className="integration-logo integration-logo-google"><Globe2 size={21} /></div>
                     <div className="integration-card-heading"><div><h3>{placesProviderLabel(runtime.places.provider)}</h3><p>Descoberta de empresas e locais</p></div><span className={runtime.places.configured ? "integration-status connected" : "integration-status attention"}>{runtime.places.configured ? "Configurado" : "Atenção"}</span></div>
-                    <div className="integration-meta"><span>Provider</span><strong>{runtime.places.provider}</strong></div>
+                    <div className="integration-meta"><span>Provider ativo</span><strong>{placesProviderLabel(runtime.places.provider)}</strong></div>
+                    <div className="integration-meta"><span>Status</span><strong>{runtime.places.configured ? "Configurado" : "Não configurado"}</strong></div>
                     <div className="integration-meta"><span>Política de dados</span><strong>{runtime.places.realDataOnly ? "Somente dados reais" : "Modo demonstração permitido"}</strong></div>
-                    <p className="integration-note">{runtime.places.configured ? "Pronto para executar pesquisas." : "Defina GOOGLE_PLACES_API_KEY no ambiente do servidor."}</p>
+                    <p className="integration-note">{runtime.places.configured ? "Pronto para executar pesquisas." : placesProviderKeyHint(runtime.places.provider)}</p>
+                    {runtime.places.attribution ? (
+                      <p className="integration-note">{runtime.places.attribution}</p>
+                    ) : null}
+                    <p className="integration-note muted">
+                      Alternável via PLACES_PROVIDER (geoapify ou google) — o Google Places permanece disponível como opção.
+                    </p>
                     <button type="button" className="integration-detail-button" onClick={() => setIntegrationDetail("places")}><Eye size={14} /> Ver detalhes</button>
                   </article>
 
@@ -422,7 +440,11 @@ export function SettingsPage() {
 
       <Modal
         open={integrationDetail !== null && Boolean(runtime)}
-        title={integrationDetail === "places" ? "Google Places" : "Geração de conteúdo"}
+        title={
+          integrationDetail === "places" && runtime
+            ? placesProviderLabel(runtime.places.provider)
+            : "Geração de conteúdo"
+        }
         description="Detalhes operacionais exibidos sem revelar credenciais."
         onClose={() => setIntegrationDetail(null)}
         footer={<button type="button" className="btn btn-primary" data-autofocus onClick={() => setIntegrationDetail(null)}>Entendi</button>}
@@ -438,10 +460,14 @@ export function SettingsPage() {
             <dl className="modal-detail-list">
               {integrationDetail === "places" ? (
                 <>
-                  <div><dt>Provider ativo</dt><dd>{runtime.places.provider}</dd></div>
+                  <div><dt>Provider ativo</dt><dd>{placesProviderLabel(runtime.places.provider)}</dd></div>
+                  <div><dt>Status</dt><dd>{runtime.places.configured ? "Configurado" : "Não configurado"}</dd></div>
                   <div><dt>Política de dados</dt><dd>{runtime.places.realDataOnly ? "Somente dados reais" : "Demonstração permitida"}</dd></div>
                   <div><dt>Timeout de requisição</dt><dd>{Math.round(runtime.limits.placesTimeoutMs / 1000)} segundos</dd></div>
                   <div><dt>Limite por pesquisa</dt><dd>{runtime.limits.maxSearchResults} empresas</dd></div>
+                  {runtime.places.attribution ? (
+                    <div><dt>Atribuição</dt><dd>{runtime.places.attribution}</dd></div>
+                  ) : null}
                 </>
               ) : (
                 <>

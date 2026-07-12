@@ -19,9 +19,11 @@ export class NicheInsightsService {
   }
 
   async listNiches(organizationId: string): Promise<NicheInsightDTO[]> {
+    // Real data regardless of source (Google or Geoapify); demo/mock and
+    // imported data never feed the insights.
     const realSearchFilter: Prisma.SearchWhereInput = {
       organizationId,
-      dataSource: "GOOGLE_PLACES",
+      dataSource: { in: ["GOOGLE_PLACES", "GEOAPIFY"] },
       isDemoData: false,
       status: "COMPLETED"
     };
@@ -85,7 +87,7 @@ export class NicheInsightsService {
           search: {
             organizationId,
             niche,
-            dataSource: "GOOGLE_PLACES",
+            dataSource: { in: ["GOOGLE_PLACES", "GEOAPIFY"] },
             isDemoData: false,
             status: "COMPLETED"
           }

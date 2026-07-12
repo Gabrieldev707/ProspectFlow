@@ -33,6 +33,7 @@ enum SearchStatus {
 
 enum SearchDataSource {
   GOOGLE_PLACES
+  GEOAPIFY
   MOCK
   IMPORTED
 }

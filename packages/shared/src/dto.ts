@@ -102,6 +102,18 @@ export interface CompanyDTO {
   createdAt: string;
 }
 
+export interface ContactDTO {
+  id: string;
+  name: string;
+  role: string | null;
+  email: string | null;
+  phone: string | null;
+  linkedinUrl: string | null;
+  instagramUrl: string | null;
+  isPrimary: boolean;
+  source: string | null;
+}
+
 export interface WebsiteAnalysisDTO {
   id: string;
   url: string | null;
@@ -214,6 +226,24 @@ export interface OpportunityTransitionOptionDTO {
   status: OpportunityStatus;
   label: string;
   requiresConfirmation: boolean;
+}
+
+export interface OpportunityDetailDTO {
+  opportunity: OpportunityDTO;
+  websiteAnalysis: WebsiteAnalysisDTO | null;
+  aiAnalyses: AIAnalysisDTO[];
+}
+
+export interface CompanyDetailDTO {
+  company: CompanyDTO;
+  websiteAnalysis: WebsiteAnalysisDTO | null;
+  opportunity: OpportunityDTO | null;
+  aiAnalyses: AIAnalysisDTO[];
+  contacts: ContactDTO[];
+}
+
+export interface DashboardRecentActivityDTO extends CRMActivityDTO {
+  companyName: string;
 }
 
 export interface CreditTransactionDTO {

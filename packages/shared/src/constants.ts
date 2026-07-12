@@ -1,4 +1,5 @@
-import { OpportunityStatus } from "./enums.js";
+import { OpportunityStatus, type ConfidenceLevel } from "./enums.js";
+import { type PlacesProviderCapabilities } from "./types.js";
 
 /** BullMQ queue names. Single source of truth for api (producers) and worker (consumers). */
 export const QUEUES = {
@@ -66,6 +67,12 @@ export const OPPORTUNITY_STATUS_LABELS: Record<OpportunityStatus, string> = {
   ARCHIVED: "Arquivada"
 };
 
+export const CONFIDENCE_LABELS: Record<ConfidenceLevel, string> = {
+  LOW: "Baixa",
+  MEDIUM: "Média",
+  HIGH: "Alta"
+};
+
 /** Shown in the UI next to outreach features (spec section 23). */
 export const RESPONSIBLE_USE_NOTICE =
   "Use os dados de forma responsável, respeitando a LGPD, os termos das plataformas e as regras de comunicação comercial aplicáveis.";
@@ -80,7 +87,40 @@ export type SearchErrorCode =
   (typeof SEARCH_ERROR_CODES)[keyof typeof SEARCH_ERROR_CODES];
 
 export const PLACES_NOT_CONFIGURED_MESSAGE =
-  "A pesquisa com dados reais não está configurada. Adicione uma chave válida do Google Places no backend.";
+  "A pesquisa com dados reais não está configurada. Configure a chave do provedor de busca (GEOAPIFY_API_KEY ou GOOGLE_PLACES_API_KEY) no backend.";
+
+/**
+ * Capabilities per provider, keyed by Company.externalProvider. The scoring
+ * engine consults this so a record is never penalized for a field its
+ * provider cannot supply (OSM/Geoapify has no ratings or review counts).
+ */
+export const DEFAULT_PROVIDER_CAPABILITIES: PlacesProviderCapabilities = {
+  ratings: true,
+  reviewsCount: true,
+  reliableBusinessStatus: true,
+  website: true,
+  phone: true,
+  openingHours: true
+};
+
+export const PROVIDER_CAPABILITIES: Record<string, PlacesProviderCapabilities> = {
+  google: DEFAULT_PROVIDER_CAPABILITIES,
+  mock: DEFAULT_PROVIDER_CAPABILITIES,
+  geoapify: {
+    ratings: false,
+    reviewsCount: false,
+    reliableBusinessStatus: false,
+    website: true,
+    phone: true,
+    openingHours: true
+  }
+};
+
+export function capabilitiesForProvider(
+  provider: string | null | undefined
+): PlacesProviderCapabilities {
+  return PROVIDER_CAPABILITIES[provider ?? ""] ?? DEFAULT_PROVIDER_CAPABILITIES;
+}
 
 /** Static niche chips shown under the niche field ("Sugestões de segmentos"). */
 export const NICHE_SUGGESTIONS: string[] = [

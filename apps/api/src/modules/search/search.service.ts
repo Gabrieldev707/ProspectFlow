@@ -52,7 +52,12 @@ export class SearchService {
     }
 
     const env = loadEnv();
-    const isRealData = env.PLACES_PROVIDER === "google";
+    const dataSourceByProvider = {
+      google: "GOOGLE_PLACES",
+      geoapify: "GEOAPIFY",
+      mock: "MOCK"
+    } as const;
+    const dataSource = dataSourceByProvider[env.PLACES_PROVIDER];
 
     let search;
     try {
@@ -60,9 +65,9 @@ export class SearchService {
         data: {
           organizationId,
           createdById: userId,
-          dataSource: isRealData ? "GOOGLE_PLACES" : "MOCK",
+          dataSource,
           providerName: env.PLACES_PROVIDER,
-          isDemoData: !isRealData,
+          isDemoData: dataSource === "MOCK",
           name: input.name,
           country: input.country,
           state: input.state,

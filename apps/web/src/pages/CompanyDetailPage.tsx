@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   Check,
@@ -19,16 +19,13 @@ import { Link, useParams } from "react-router-dom";
 import {
   MessageChannel,
   MessageTone,
-  OpportunityStatus,
   RESPONSIBLE_USE_NOTICE,
-  type AIAnalysisDTO,
-  type CRMActivityDTO,
-  type CompanyDTO,
-  type GeneratedMessageDTO,
-  type OpportunityDTO,
-  type PaginatedDTO,
-  type WebsiteAnalysisDTO
+  type GeneratedMessageDTO
 } from "@prospectflow/shared";
+import { ContactActionButtons } from "../components/ContactActionButtons.js";
+import { OpportunityScoreBreakdown } from "../components/OpportunityScoreBreakdown.js";
+import { RecommendationDetails } from "../components/RecommendationDetails.js";
+import { StatusTransitionDialog } from "../components/StatusTransitionDialog.js";
 import {
   OpportunityStatusBadge,
   PriorityBadge,
@@ -36,28 +33,22 @@ import {
   ServiceBadge
 } from "../components/badges.js";
 import { ErrorState, LoadingState } from "../components/states.js";
-import { api, apiErrorMessage } from "../lib/api.js";
+import { queryKeys } from "../hooks/query-keys.js";
+import { useActivities, useCompany } from "../hooks/use-crm-intelligence.js";
+import { apiErrorMessage } from "../lib/api.js";
 import {
   ACTIVITY_TYPE_LABELS,
-  OPPORTUNITY_STATUS_LABELS,
   SERVICE_LABELS,
   formatCurrencyRange,
   formatDateTime
 } from "../lib/labels.js";
-
-interface CompanyDetail {
-  company: CompanyDTO;
-  websiteAnalysis: WebsiteAnalysisDTO | null;
-  opportunity: OpportunityDTO | null;
-  aiAnalyses: AIAnalysisDTO[];
-  contacts: {
-    id: string;
-    name: string;
-    role: string | null;
-    email: string | null;
-    phone: string | null;
-  }[];
-}
+import {
+  createActivity,
+  generateOpportunityDiagnosis,
+  generateOpportunityFollowUp,
+  generateOpportunityMessage,
+  toggleOpportunityFavorite
+} from "../services/crm-intelligence-api.js";
 
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
@@ -97,6 +88,7 @@ export function CompanyDetailPage() {
   const [channel, setChannel] = useState<MessageChannel>(MessageChannel.WHATSAPP);
   const [tone, setTone] = useState<MessageTone>(MessageTone.PROFESSIONAL);
   const [noteText, setNoteText] = useState("");
+  const [statusDialogOpen, setStatusDialogOpen] = useState(false);
 
   // Route param changes reuse this component instance — clear per-company
   // state so company A's generated message never shows on company B.
@@ -108,37 +100,25 @@ export function CompanyDetailPage() {
     setNoteText("");
   }, [companyId]);
 
-  const detailQuery = useQuery({
-    queryKey: ["company", companyId],
-    queryFn: async () => (await api.get<CompanyDetail>(`/companies/${companyId}`)).data
-  });
+  const detailQuery = useCompany(companyId);
 
   const opportunityId = detailQuery.data?.opportunity?.id;
 
-  const activitiesQuery = useQuery({
-    queryKey: ["activities", opportunityId],
-    queryFn: async () =>
-      (
-        await api.get<PaginatedDTO<CRMActivityDTO>>("/crm/activities", {
-          params: { opportunityId, perPage: 20 }
-        })
-      ).data,
-    enabled: Boolean(opportunityId)
-  });
+  const activitiesQuery = useActivities(
+    { opportunityId, perPage: 20 },
+    Boolean(opportunityId)
+  );
 
   const invalidate = () => {
-    void queryClient.invalidateQueries({ queryKey: ["company", companyId] });
-    void queryClient.invalidateQueries({ queryKey: ["activities", opportunityId] });
-    void queryClient.invalidateQueries({ queryKey: ["credits"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.companies.detail(companyId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.crm.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.opportunities.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.dashboard.all });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.credits.all });
   };
 
   const diagnosisMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post<AIAnalysisDTO>(
-          `/opportunities/${opportunityId}/generate-analysis`
-        )
-      ).data,
+    mutationFn: async () => generateOpportunityDiagnosis(opportunityId ?? ""),
     onSuccess: () => {
       setAiError(null);
       invalidate();
@@ -147,13 +127,7 @@ export function CompanyDetailPage() {
   });
 
   const messageMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post<GeneratedMessageDTO>(
-          `/opportunities/${opportunityId}/generate-message`,
-          { channel, tone }
-        )
-      ).data,
+    mutationFn: async () => generateOpportunityMessage(opportunityId ?? "", { channel, tone }),
     onSuccess: (data) => {
       setAiError(null);
       setMessage(data);
@@ -164,13 +138,7 @@ export function CompanyDetailPage() {
   });
 
   const followUpMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post<{ message: string }>(
-          `/opportunities/${opportunityId}/generate-follow-up`,
-          { channel }
-        )
-      ).data,
+    mutationFn: async () => generateOpportunityFollowUp(opportunityId ?? "", channel),
     onSuccess: (data) => {
       setAiError(null);
       setFollowUp(data.message);
@@ -179,29 +147,18 @@ export function CompanyDetailPage() {
     onError: (error) => setAiError(apiErrorMessage(error))
   });
 
-  const statusMutation = useMutation({
-    mutationFn: async (status: OpportunityStatus) =>
-      (await api.patch(`/opportunities/${opportunityId}`, { status })).data,
-    onSuccess: invalidate,
-    onError: (error) => setAiError(apiErrorMessage(error))
-  });
-
   const favoriteMutation = useMutation({
-    mutationFn: async () =>
-      (await api.post(`/opportunities/${opportunityId}/favorite`)).data,
+    mutationFn: async () => toggleOpportunityFavorite(opportunityId ?? ""),
     onSuccess: invalidate
   });
 
   const noteMutation = useMutation({
-    mutationFn: async () =>
-      (
-        await api.post("/crm/activities", {
-          opportunityId,
-          type: "NOTE",
-          title: noteText.slice(0, 120),
-          description: noteText
-        })
-      ).data,
+    mutationFn: async () => createActivity({
+      opportunityId: opportunityId ?? "",
+      type: "NOTE",
+      title: noteText.slice(0, 120),
+      description: noteText
+    }),
     onSuccess: () => {
       setNoteText("");
       invalidate();
@@ -263,20 +220,9 @@ export function CompanyDetailPage() {
                 color={opportunity.favorite ? "#eda100" : undefined}
               />
             </button>
-            <select
-              className="select"
-              style={{ width: "auto" }}
-              value={opportunity.status}
-              onChange={(event) =>
-                statusMutation.mutate(event.target.value as OpportunityStatus)
-              }
-            >
-              {Object.values(OpportunityStatus).map((status) => (
-                <option key={status} value={status}>
-                  {OPPORTUNITY_STATUS_LABELS[status]}
-                </option>
-              ))}
-            </select>
+            <button type="button" className="btn" onClick={() => setStatusDialogOpen(true)}>
+              Mover etapa
+            </button>
           </div>
         ) : null}
       </div>
@@ -324,6 +270,8 @@ export function CompanyDetailPage() {
                     </ul>
                   </div>
                 ) : null}
+                <OpportunityScoreBreakdown opportunity={opportunity} />
+                <RecommendationDetails opportunity={opportunity} />
               </div>
             </div>
           ) : null}
@@ -595,6 +543,8 @@ export function CompanyDetailPage() {
               {!company.phone && !company.email && !company.whatsapp ? (
                 <p className="muted small">Nenhum contato disponível.</p>
               ) : null}
+              {!company.district ? <p className="muted small">Bairro não informado</p> : null}
+              <ContactActionButtons company={company} />
             </div>
           </div>
 
@@ -677,6 +627,11 @@ export function CompanyDetailPage() {
           ) : null}
         </div>
       </div>
+      <StatusTransitionDialog
+        open={statusDialogOpen}
+        opportunity={opportunity}
+        onClose={() => setStatusDialogOpen(false)}
+      />
     </main>
   );
 }
