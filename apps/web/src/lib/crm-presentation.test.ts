@@ -24,7 +24,8 @@ const opportunity: OpportunityDTO = {
   createdAt: "2026-07-01T10:00:00.000Z", updatedAt: "2026-07-02T10:00:00.000Z",
   company: {
     id: "company-1", name: "Empresa", description: null, category: "Serviços",
-    subCategory: null, phone: null, whatsapp: null, email: null, websiteUrl: null,
+    subCategory: null, phone: null, whatsapp: null, email: null, cnpj: null,
+    websiteStatus: "UNKNOWN", enrichmentStatus: "PENDING", websiteUrl: null,
     instagramUrl: null, facebookUrl: null, linkedinUrl: null, googleMapsUrl: null,
     addressLine: null, district: null, city: "São Paulo", state: "SP", country: "Brasil",
     postalCode: null, latitude: null, longitude: null, rating: 4.8, reviewsCount: 120,
