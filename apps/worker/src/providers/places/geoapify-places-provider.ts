@@ -56,10 +56,18 @@ export class GeoapifyRequestError extends Error {
   }
 }
 
+export class GeoapifyRateLimitError extends GeoapifyRequestError {
+  constructor(detail = "limite temporário de requisições atingido") {
+    super(429, detail);
+    this.name = "GeoapifyRateLimitError";
+  }
+}
+
 export interface GeoapifyPlacesProviderOptions {
   apiKey: string;
   timeoutMs?: number;
   maxRetries?: number;
+  rateLimitCooldownMs?: number;
 }
 
 /**
@@ -75,6 +83,8 @@ export class GeoapifyPlacesProvider implements MeteredPlacesProvider {
   private readonly apiKey: string;
   private readonly timeoutMs: number;
   private readonly maxRetries: number;
+  private readonly rateLimitCooldownMs: number;
+  private rateLimitedUntil = 0;
   private searchRequestCount = 0;
   private detailsRequestCount = 0;
   private readonly geocodeCache = new Map<string, { lat: number; lon: number }>();
@@ -86,6 +96,7 @@ export class GeoapifyPlacesProvider implements MeteredPlacesProvider {
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? 15_000;
     this.maxRetries = options.maxRetries ?? 2;
+    this.rateLimitCooldownMs = options.rateLimitCooldownMs ?? 60_000;
   }
 
   getMetrics(): PlacesProviderMetrics {
@@ -280,6 +291,10 @@ export class GeoapifyPlacesProvider implements MeteredPlacesProvider {
   }
 
   private async request<T>(url: string): Promise<T> {
+    if (Date.now() < this.rateLimitedUntil) {
+      throw new GeoapifyRateLimitError("circuit breaker de rate limit ativo");
+    }
+
     let lastError: Error = new Error("Geoapify request failed");
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
@@ -299,15 +314,19 @@ export class GeoapifyPlacesProvider implements MeteredPlacesProvider {
           this.sanitize(text.slice(0, 300))
         );
 
-        // 4xx (except 429) will not improve on retry.
-        if (response.status !== 429 && response.status < 500) {
+        if (response.status === 429) {
+          this.rateLimitedUntil = Date.now() + this.rateLimitCooldownMs;
+          throw new GeoapifyRateLimitError(this.sanitize(text.slice(0, 300)));
+        }
+
+        // 4xx will not improve on retry.
+        if (response.status < 500) {
           throw error;
         }
         lastError = error;
       } catch (error) {
         if (
           error instanceof GeoapifyRequestError &&
-          error.status !== 429 &&
           error.status < 500
         ) {
           throw error;

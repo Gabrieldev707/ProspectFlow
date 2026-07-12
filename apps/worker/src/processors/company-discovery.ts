@@ -12,6 +12,7 @@ import {
   getPlacesProvider
 } from "../providers/places/factory.js";
 import { SearchPlanner } from "../providers/places/search-planner.js";
+import { GeoapifyRateLimitError } from "../providers/places/geoapify-places-provider.js";
 import { enqueueEnrichmentBulk, enqueueFinalization } from "../queues.js";
 
 export function normalizeCompanyName(name: string): string {
@@ -252,6 +253,13 @@ export async function processCompanyDiscovery(
         finishedAt: new Date()
       }
     });
+    if (error instanceof GeoapifyRateLimitError) {
+      logger.warn(
+        { searchId, provider: "geoapify" },
+        "discovery: provider rate limited; automatic job retries disabled"
+      );
+      return;
+    }
     throw error;
   }
 }

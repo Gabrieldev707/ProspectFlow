@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type SearchCompaniesInput } from "@prospectflow/shared";
 import {
   GeoapifyPlacesProvider,
+  GeoapifyRateLimitError,
   GeoapifyRequestError
 } from "./geoapify-places-provider.js";
 
@@ -203,6 +204,31 @@ describe("GeoapifyPlacesProvider.searchCompanies", () => {
     );
     // 400 não deve gerar nova tentativa: geocode + 1 chamada de places.
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("HTTP 429 abre o circuit breaker e não entra em loop de retries", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response("daily request limit reached", { status: 429 })
+    );
+    const instance = new GeoapifyPlacesProvider({
+      apiKey: API_KEY,
+      timeoutMs: 1000,
+      maxRetries: 3,
+      rateLimitCooldownMs: 60_000
+    });
+    const inputWithCoordinates = {
+      ...baseInput,
+      latitude: -23.5,
+      longitude: -46.6
+    };
+
+    await expect(instance.searchCompanies(inputWithCoordinates)).rejects.toBeInstanceOf(
+      GeoapifyRateLimitError
+    );
+    await expect(instance.searchCompanies(inputWithCoordinates)).rejects.toThrow(
+      /circuit breaker/
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("indisponibilidade total (timeout/rede) propaga erro após as tentativas", async () => {

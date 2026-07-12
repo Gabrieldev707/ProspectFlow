@@ -31,6 +31,11 @@ const envSchema = z.object({
     .default(false),
   PLACES_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(15_000),
   PLACES_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+  GEOAPIFY_RATE_LIMIT_COOLDOWN_MS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60_000),
   PROPOSAL_PDF_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
   AI_PROVIDER: z.enum(["system", "mock", "openai"]).default("system"),

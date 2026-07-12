@@ -39,7 +39,8 @@ export function getPlacesProvider(): PlacesProvider {
     provider = new GeoapifyPlacesProvider({
       apiKey: env.GEOAPIFY_API_KEY,
       timeoutMs: env.PLACES_REQUEST_TIMEOUT_MS,
-      maxRetries: env.PLACES_MAX_RETRIES
+      maxRetries: env.PLACES_MAX_RETRIES,
+      rateLimitCooldownMs: env.GEOAPIFY_RATE_LIMIT_COOLDOWN_MS
     });
     return provider;
   }
