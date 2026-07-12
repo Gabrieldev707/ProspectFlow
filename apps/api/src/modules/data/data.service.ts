@@ -11,6 +11,8 @@ import {
   QUEUES,
   type DataDiscoverInput,
   type ListEvidenceQuery,
+  type MarketOpportunityDTO,
+  type MarketRadarResultsQuery,
   type MarketRadarScanInput,
   type RejectEvidenceInput
 } from "@prospectflow/shared";
@@ -191,6 +193,36 @@ export class DataService {
         .catch(() => undefined);
       throw error;
     }
+  }
+
+  async listMarketOpportunities(
+    organizationId: string,
+    query: MarketRadarResultsQuery
+  ): Promise<MarketOpportunityDTO[]> {
+    const rows = await this.prisma.marketOpportunity.findMany({
+      where: {
+        organizationId,
+        city: { equals: query.city, mode: "insensitive" },
+        ...(query.categories?.length ? { category: { in: query.categories } } : {}),
+        ...(query.calculatedFrom ? { calculatedAt: { gte: query.calculatedFrom } } : {})
+      },
+      orderBy: { calculatedAt: "desc" },
+      take: Math.min(query.limit * 10, 1000)
+    });
+
+    const latestByCategory = new Map<string, (typeof rows)[number]>();
+    for (const row of rows) {
+      const key = row.category.trim().toLocaleLowerCase("pt-BR");
+      if (!latestByCategory.has(key)) latestByCategory.set(key, row);
+    }
+
+    return [...latestByCategory.values()]
+      .sort((left, right) => right.opportunityScore - left.opportunityScore)
+      .slice(0, query.limit)
+      .map(({ organizationId: _organizationId, calculatedAt, ...row }) => ({
+        ...row,
+        calculatedAt: calculatedAt.toISOString()
+      }));
   }
 }
 

@@ -6,6 +6,7 @@ import {
   evidenceIdParamsSchema,
   evidenceParamsSchema,
   listEvidenceQuerySchema,
+  marketRadarResultsQuerySchema,
   marketRadarScanSchema,
   rejectEvidenceSchema
 } from "@prospectflow/shared";
@@ -37,6 +38,23 @@ export async function dataRoutes(app: FastifyInstance): Promise<void> {
         request.body
       );
       return reply.code(202).send({ search });
+    }
+  );
+
+  router.get(
+    "/market-radar/results",
+    {
+      config: { rateLimit: routeRateLimit },
+      schema: {
+        tags: ["data-engine"],
+        summary: "Lista os resultados mais recentes do radar local",
+        security: [{ bearerAuth: [] }],
+        querystring: marketRadarResultsQuerySchema
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return dataService.listMarketOpportunities(auth.organizationId, request.query);
     }
   );
 

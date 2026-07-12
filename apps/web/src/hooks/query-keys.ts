@@ -35,5 +35,13 @@ export const queryKeys = {
   },
   credits: {
     all: ["credits"] as const
+  },
+  radar: {
+    all: ["radar"] as const,
+    discover: (city: string, segment: string) =>
+      ["radar-discover", city, segment] as const,
+    companies: (city: string, categories: string[]) =>
+      ["radar", "companies", city, [...categories].sort()] as const,
+    evidence: (companyId: string) => ["radar", "evidence", companyId] as const
   }
 } as const;

@@ -15,6 +15,17 @@ describe("CRM intelligence query keys", () => {
       "detail",
       "company-1"
     ]);
+    expect(queryKeys.radar.discover("São Paulo", "Clínicas|Odontologia")).toEqual([
+      "radar-discover",
+      "São Paulo",
+      "Clínicas|Odontologia"
+    ]);
+    expect(queryKeys.radar.companies("São Paulo", ["Odontologia", "Clínicas"])).toEqual([
+      "radar",
+      "companies",
+      "São Paulo",
+      ["Clínicas", "Odontologia"]
+    ]);
   });
 
   it("invalida dashboard, CRM, oportunidade, histórico e empresa após status", async () => {

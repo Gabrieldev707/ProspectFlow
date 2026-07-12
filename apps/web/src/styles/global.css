@@ -4211,3 +4211,310 @@ p { margin: 0; }
   margin-left: 6px;
   font-size: 11.5px;
 }
+
+/* ---------------------------------------------------------------- Local opportunity radar */
+
+.radar-page {
+  max-width: 1440px;
+  gap: 24px;
+}
+
+.radar-hero {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 26px 28px;
+  color: #f8fbff;
+  border: 1px solid rgba(112, 168, 255, 0.34);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 88% 20%, rgba(66, 153, 255, 0.24), transparent 30%),
+    linear-gradient(125deg, #07182b 0%, #0d2d4e 56%, #15466f 100%);
+  box-shadow: 0 20px 44px rgba(7, 33, 60, 0.16);
+}
+
+.radar-hero::after {
+  content: "";
+  position: absolute;
+  right: -45px;
+  bottom: -85px;
+  width: 260px;
+  height: 260px;
+  border: 1px solid rgba(126, 190, 255, 0.18);
+  border-radius: 50%;
+  box-shadow: 0 0 0 40px rgba(126, 190, 255, 0.06), 0 0 0 82px rgba(126, 190, 255, 0.04);
+}
+
+.radar-hero-copy,
+.radar-hero-copy > div,
+.radar-phase-legend {
+  position: relative;
+  z-index: 1;
+}
+
+.radar-hero-copy {
+  display: flex;
+  align-items: flex-start;
+  gap: 15px;
+}
+
+.radar-hero-icon,
+.radar-phase2-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border: 1px solid rgba(147, 202, 255, 0.28);
+  border-radius: 13px;
+  color: #a9d5ff;
+  background: rgba(66, 153, 255, 0.12);
+}
+
+.radar-hero .eyebrow { color: #83bfff; }
+.radar-hero h1 { margin-top: 3px; font-size: clamp(25px, 3vw, 34px); letter-spacing: -0.035em; }
+.radar-hero p { max-width: 720px; margin-top: 7px; color: #b9cbe0; line-height: 1.55; }
+
+.radar-phase-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: max-content;
+  padding: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 12px;
+  background: rgba(2, 16, 31, 0.35);
+}
+
+.radar-phase-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  color: #93a9c0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.radar-phase-legend span.is-active { color: #fff; background: rgba(67, 147, 229, 0.26); }
+.radar-phase-legend span.is-complete { color: #8be0bb; }
+.radar-alert { display: flex; align-items: center; gap: 8px; margin: 0; }
+
+.radar-filter-card { overflow: hidden; }
+.radar-filter-heading,
+.radar-section-heading,
+.radar-companies-header > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.radar-filter-heading { padding: 18px 20px; border-bottom: 1px solid var(--border); background: linear-gradient(110deg, #fff, #f8fbff); }
+.radar-filter-heading > div,
+.radar-section-heading > div,
+.radar-companies-header > div:first-child { display: flex; align-items: center; gap: 11px; }
+.radar-filter-heading h2,
+.radar-section-heading h2,
+.radar-companies-header h2 { font-size: 16px; }
+.radar-filter-heading p,
+.radar-section-heading p,
+.radar-companies-header p { margin-top: 2px; color: var(--ink-muted); font-size: 12.5px; }
+
+.radar-step-number {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 29px;
+  height: 29px;
+  border-radius: 9px;
+  color: #1c5cab;
+  background: #e8f2ff;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.radar-filter-grid {
+  display: grid;
+  grid-template-columns: 0.8fr 1fr 1.2fr 1fr;
+  gap: 15px;
+  padding: 20px;
+  align-items: end;
+}
+
+.radar-category-field { grid-column: span 2; }
+.radar-category-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.radar-category-chips button {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  background: var(--bg-card);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.radar-category-chips button:hover { color: var(--primary); border-color: #aecdf2; background: var(--primary-soft); }
+.radar-scan-button { min-height: 39px; }
+
+.radar-results-section { display: flex; flex-direction: column; gap: 14px; }
+.radar-section-heading { align-items: center; }
+.radar-worker-status { display: inline-flex; align-items: center; gap: 7px; color: #1c5cab; font-size: 12.5px; font-weight: 650; }
+
+.radar-opportunity-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.radar-opportunity-card {
+  padding: 17px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--bg-card);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+}
+.radar-opportunity-card:hover { transform: translateY(-2px); border-color: #b8d2ef; box-shadow: 0 12px 28px rgba(27, 67, 110, 0.09); }
+.radar-opportunity-card.is-selected { border-color: #6ea8e5; box-shadow: 0 0 0 3px rgba(52, 126, 204, 0.1); }
+.radar-opportunity-topline { display: flex; align-items: center; justify-content: space-between; }
+.radar-rank { color: var(--ink-muted); font-size: 11px; font-weight: 750; letter-spacing: 0.06em; }
+.radar-select-control { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.radar-select-control input,
+.radar-company-check input { width: 15px; height: 15px; accent-color: var(--primary); }
+.radar-opportunity-title { display: flex; gap: 10px; align-items: center; margin-top: 12px; }
+.radar-opportunity-title > span { display: inline-flex; padding: 8px; border-radius: 9px; color: #1c5cab; background: #edf5ff; }
+.radar-opportunity-title h3 { font-size: 15px; }
+.radar-opportunity-title p { margin-top: 2px; color: var(--ink-muted); font-size: 11.5px; }
+.radar-score-row { display: flex; align-items: center; gap: 12px; margin-top: 17px; padding: 13px; border-radius: 12px; background: #f7f9fc; }
+.radar-score-row > div:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.radar-score-row > div:last-child > span { color: var(--ink-muted); font-size: 11.5px; }
+.radar-score-ring { display: flex; align-items: baseline; justify-content: center; min-width: 72px; padding: 8px 10px; border-radius: 10px; }
+.radar-score-ring strong { font-size: 23px; letter-spacing: -0.04em; }
+.radar-score-ring span { margin-left: 2px; font-size: 10px; opacity: 0.72; }
+.radar-score-high { color: #087347 !important; background: #e7f7ef !important; }
+.radar-score-medium { color: #9b6900 !important; background: #fff5d9 !important; }
+.radar-score-low,
+.radar-score-unknown { color: #596270 !important; background: #edf0f4 !important; }
+.radar-signal-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin-top: 13px; }
+.radar-signal-grid > div { display: flex; flex-direction: column; gap: 2px; padding: 9px; border: 1px solid #edf0f4; border-radius: 9px; }
+.radar-signal-grid strong { font-size: 14px; }
+.radar-signal-grid span { color: var(--ink-muted); font-size: 10.5px; }
+.radar-confidence-note { margin-top: 11px; color: var(--ink-muted); font-size: 10.5px; }
+
+.radar-phase2-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 17px 19px;
+  border: 1px solid #cbdcf0;
+  border-radius: 14px;
+  background: linear-gradient(105deg, #f8fbff, #f3f7ff);
+}
+.radar-phase2-action > div { display: flex; align-items: center; gap: 12px; }
+.radar-phase2-icon { width: 40px; height: 40px; color: #5740b8; border-color: #d9d0ff; background: #eeeaff; }
+.radar-phase2-action h3 { font-size: 14px; }
+.radar-phase2-action p { margin-top: 3px; color: var(--ink-muted); font-size: 12px; }
+.radar-empty-intro { display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 170px; padding: 28px; color: #6a87a5; text-align: left; border-style: dashed; }
+.radar-empty-intro h2 { color: var(--ink-primary); font-size: 16px; }
+.radar-empty-intro p { max-width: 650px; margin-top: 4px; color: var(--ink-muted); font-size: 13px; }
+
+.radar-companies-card { overflow: hidden; }
+.radar-companies-header { align-items: center; }
+.radar-companies-header > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
+.radar-company-list { display: flex; flex-direction: column; }
+.radar-company-row {
+  display: grid;
+  grid-template-columns: 24px 42px minmax(220px, 1.6fr) minmax(200px, 1.2fr) 105px auto;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border);
+}
+.radar-company-row:last-child { border-bottom: 0; }
+.radar-company-row:hover { background: #fbfcfe; }
+.radar-company-check { display: inline-flex; align-items: center; }
+.radar-company-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 39px;
+  height: 39px;
+  border-radius: 11px;
+  color: #205d99;
+  background: #eaf3fc;
+  font-size: 12px;
+  font-weight: 750;
+}
+.radar-company-main { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; text-align: left; cursor: pointer; }
+.radar-company-main strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.radar-company-main > span { margin-top: 2px; color: var(--ink-muted); font-size: 11.5px; }
+.radar-company-main small { display: flex; align-items: center; gap: 4px; max-width: 100%; margin-top: 4px; overflow: hidden; color: var(--ink-muted); text-overflow: ellipsis; white-space: nowrap; }
+.radar-company-contacts { display: flex; flex-direction: column; gap: 6px; }
+.radar-company-contacts span { display: flex; align-items: center; gap: 6px; color: var(--ink-muted); font-size: 11.5px; }
+.radar-company-contacts span.is-confirmed { color: #087347; }
+.radar-company-score { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.radar-company-score span { color: var(--ink-muted); font-size: 10px; }
+.radar-company-score strong { min-width: 42px; padding: 4px 8px; border-radius: 8px; text-align: center; font-size: 14px; }
+.radar-detail-button { display: inline-flex; align-items: center; gap: 5px; padding: 7px 9px; border: 0; border-radius: 8px; color: #1c5cab; background: transparent; font-size: 11.5px; font-weight: 650; cursor: pointer; }
+.radar-detail-button:hover { background: #eaf3fc; }
+
+.radar-evidence-content { display: flex; flex-direction: column; gap: 18px; }
+.radar-company-summary { display: flex; align-items: center; gap: 11px; padding: 13px; border: 1px solid var(--border); border-radius: 11px; background: #fafbfd; }
+.radar-company-summary > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.radar-company-summary strong { font-size: 13px; }
+.radar-company-summary span { color: var(--ink-muted); font-size: 11.5px; }
+.radar-contact-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.radar-contact-grid > div { display: grid; grid-template-columns: 20px 1fr; gap: 2px 7px; min-width: 0; padding: 11px; border: 1px solid var(--border); border-radius: 10px; }
+.radar-contact-grid svg { grid-row: span 2; color: #3c75ad; }
+.radar-contact-grid span { color: var(--ink-muted); font-size: 10.5px; }
+.radar-contact-grid strong { overflow-wrap: anywhere; font-size: 11.5px; }
+.radar-evidence-section { display: flex; flex-direction: column; gap: 12px; }
+.radar-evidence-list { display: flex; flex-direction: column; gap: 8px; }
+.radar-evidence-item { display: flex; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.radar-evidence-item-main { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.radar-evidence-item-main > span { color: var(--ink-muted); font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; }
+.radar-evidence-item-main strong { overflow-wrap: anywhere; font-size: 12.5px; }
+.radar-evidence-item-main small { color: var(--ink-muted); font-size: 10.5px; }
+.radar-evidence-meta { display: flex; align-items: flex-start; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+.radar-evidence-empty { display: flex; align-items: flex-start; gap: 9px; padding: 14px; color: var(--ink-muted); border: 1px dashed var(--border-strong); border-radius: 10px; }
+.radar-evidence-empty > div { display: flex; flex-direction: column; gap: 3px; }
+.radar-evidence-empty strong { color: var(--ink-secondary); font-size: 12.5px; }
+.radar-evidence-empty span { font-size: 11.5px; }
+
+@media (max-width: 1120px) {
+  .radar-hero { align-items: flex-start; flex-direction: column; }
+  .radar-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .radar-category-field { grid-column: span 2; }
+  .radar-opportunity-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .radar-company-row { grid-template-columns: 24px 42px minmax(180px, 1fr) minmax(180px, 1fr) 90px; }
+  .radar-detail-button { grid-column: 3 / -1; justify-self: start; }
+}
+
+@media (max-width: 720px) {
+  .radar-hero { padding: 20px; }
+  .radar-phase-legend { width: 100%; min-width: 0; overflow-x: auto; }
+  .radar-filter-heading,
+  .radar-section-heading,
+  .radar-phase2-action,
+  .radar-companies-header { align-items: flex-start; flex-direction: column; }
+  .radar-filter-grid,
+  .radar-opportunity-grid,
+  .radar-contact-grid { grid-template-columns: 1fr; }
+  .radar-category-field { grid-column: auto; }
+  .radar-scan-button,
+  .radar-phase2-action .btn { width: 100%; }
+  .radar-signal-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .radar-company-row { grid-template-columns: 24px 39px minmax(0, 1fr); align-items: start; }
+  .radar-company-contacts,
+  .radar-company-score,
+  .radar-detail-button { grid-column: 3; align-items: flex-start; justify-self: start; }
+  .radar-evidence-item { flex-direction: column; }
+  .radar-evidence-meta { justify-content: flex-start; }
+}

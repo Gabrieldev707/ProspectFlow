@@ -13,6 +13,7 @@ import {
   ExtractionMethod
 } from "@prospectflow/shared";
 import { buildApp } from "../../app.js";
+import { dataService } from "./data.service.js";
 
 const suffix = `${Date.now()}-${Math.floor(Math.random() * 10_000)}`;
 const email = `data-api-${suffix}@example.dev`;
@@ -178,6 +179,59 @@ describe("ProspectFlow Data API", () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error).toBe("VALIDATION_ERROR");
+  });
+
+  it("lists the latest radar result for each requested category", async () => {
+    const prisma = getPrisma();
+    const radarCity = `Radar City ${suffix}`;
+    const category = `Odontologia ${suffix}`;
+    const baseData = {
+      organizationId,
+      city: radarCity,
+      category,
+      companiesFound: 15,
+      companiesWithContact: 10,
+      companiesWithWhatsapp: 8,
+      companiesWithPhone: 10,
+      companiesWithInstagram: 6,
+      websitesFound: 4,
+      websitesNotFoundAfterSearch: 7,
+      websitesUnknown: 4,
+      websitesInaccessible: 0,
+      websitesJsRenderRequired: 0,
+      weakWebsites: 2,
+      contactCoverage: 0.8,
+      confirmedDigitalGap: 0.6,
+      marketDensity: 15,
+      confidenceScore: 82,
+      confidenceLevel: ConfidenceLevel.HIGH,
+      sampleSize: 15
+    };
+    await prisma.marketOpportunity.createMany({
+      data: [
+        { ...baseData, opportunityScore: 61, calculatedAt: new Date(Date.now() - 5_000) },
+        { ...baseData, opportunityScore: 84, calculatedAt: new Date() }
+      ]
+    });
+    const directResults = await dataService.listMarketOpportunities(organizationId, {
+      city: radarCity,
+      categories: [category],
+      limit: 20
+    });
+    expect(directResults).toEqual([
+      expect.objectContaining({ category, opportunityScore: 84 })
+    ]);
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/data/market-radar/results?city=${encodeURIComponent(radarCity)}&categories=${encodeURIComponent(category)}`,
+      headers: { authorization: `Bearer ${accessToken}` }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual([
+      expect.objectContaining({ category, opportunityScore: 84 })
+    ]);
   });
 
   it("enforces the route rate limit with 429", async () => {

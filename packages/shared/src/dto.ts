@@ -3,6 +3,8 @@ import {
   type ConfidenceLevel,
   type CreditTransactionType,
   type EnrichmentStatus,
+  type EvidenceField,
+  type EvidenceStatus,
   type MessageChannel,
   type MessageTone,
   type OpportunityPriority,
@@ -105,6 +107,52 @@ export interface CompanyDTO {
   enrichedAt: string | null;
   lastAnalyzedAt: string | null;
   createdAt: string;
+}
+
+export interface CompanyEvidenceDTO {
+  id: string;
+  companyId: string;
+  searchId: string | null;
+  field: EvidenceField;
+  value: string;
+  normalizedValue: string;
+  source: string;
+  sourceUrl: string | null;
+  extractionMethod: string;
+  confidence: ConfidenceLevel;
+  matchScore: number | null;
+  status: EvidenceStatus;
+  occurrences: number;
+  firstSeenAt: string;
+  lastSeenAt: string;
+  acceptedAt: string | null;
+  rejectedAt: string | null;
+  rejectionReason: string | null;
+}
+
+export interface MarketOpportunityDTO {
+  id: string;
+  city: string;
+  category: string;
+  companiesFound: number;
+  companiesWithContact: number;
+  companiesWithWhatsapp: number;
+  companiesWithPhone: number;
+  companiesWithInstagram: number;
+  websitesFound: number;
+  websitesNotFoundAfterSearch: number;
+  websitesUnknown: number;
+  websitesInaccessible: number;
+  websitesJsRenderRequired: number;
+  weakWebsites: number;
+  contactCoverage: number;
+  confirmedDigitalGap: number;
+  marketDensity: number;
+  opportunityScore: number;
+  confidenceScore: number;
+  confidenceLevel: ConfidenceLevel;
+  sampleSize: number;
+  calculatedAt: string;
 }
 
 export interface ContactDTO {

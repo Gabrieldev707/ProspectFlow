@@ -1,0 +1,323 @@
+import {
+  AlertCircle,
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  Globe,
+  MapPin,
+  Phone,
+  Radar,
+  Search,
+  Sparkles
+} from "lucide-react";
+import { useCallback, useMemo, useState } from "react";
+import type { CompanyDTO, MarketOpportunityDTO, MarketRadarScanInput } from "@prospectflow/shared";
+import { ConfidenceBadge } from "../components/ConfidenceBadge.js";
+import { RadarEvidenceDrawer } from "../components/RadarEvidenceDrawer.js";
+import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
+import {
+  useEnrichCompany,
+  useRadarCompanies,
+  useRadarResults,
+  useStartRadarScan,
+  type RadarDiscoverQuery
+} from "../hooks/use-data-engine.js";
+import { apiErrorMessage } from "../lib/api.js";
+import { loadProspectingPreferences } from "../lib/settings.js";
+
+const CATEGORY_SUGGESTIONS = ["Fisioterapia", "Clínicas", "Odontologia", "Estética"];
+
+function parseCategories(value: string): string[] {
+  return [...new Set(value.split(",").map((category) => category.trim()).filter(Boolean))].slice(0, 20);
+}
+
+function scoreClass(opportunity: MarketOpportunityDTO): string {
+  if (opportunity.confidenceLevel === "LOW") return "radar-score-unknown";
+  if (opportunity.opportunityScore >= 70) return "radar-score-high";
+  if (opportunity.opportunityScore >= 45) return "radar-score-medium";
+  return "radar-score-low";
+}
+
+function winnerCategories(
+  opportunities: MarketOpportunityDTO[],
+  selectedIds: Set<string>
+): string[] {
+  const selected = opportunities.filter((item) => selectedIds.has(item.id));
+  const qualified = opportunities.filter(
+    (item) => item.confidenceLevel !== "LOW" && item.opportunityScore >= 45
+  );
+  return (selected.length > 0 ? selected : qualified.length > 0 ? qualified : opportunities)
+    .slice(0, 5)
+    .map((item) => item.category);
+}
+
+function categoryScore(
+  category: string,
+  opportunities: MarketOpportunityDTO[]
+): MarketOpportunityDTO | undefined {
+  return opportunities.find(
+    (opportunity) => opportunity.category.toLocaleLowerCase("pt-BR") === category.toLocaleLowerCase("pt-BR")
+  );
+}
+
+export function RadarPage() {
+  const [preferences] = useState(loadProspectingPreferences);
+  const [country, setCountry] = useState(preferences.country);
+  const [state, setState] = useState(preferences.state);
+  const [city, setCity] = useState(preferences.city);
+  const [district, setDistrict] = useState("");
+  const [radiusKm, setRadiusKm] = useState(preferences.radiusKm);
+  const [categoryInput, setCategoryInput] = useState("Fisioterapia, Clínicas, Odontologia");
+  const [sampleSize, setSampleSize] = useState(15);
+  const [submittedInput, setSubmittedInput] = useState<MarketRadarScanInput | null>(null);
+  const [radarQuery, setRadarQuery] = useState<RadarDiscoverQuery | null>(null);
+  const [phase2Categories, setPhase2Categories] = useState<string[]>([]);
+  const [selectedOpportunityIds, setSelectedOpportunityIds] = useState<Set<string>>(new Set());
+  const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
+  const [selectedCompany, setSelectedCompany] = useState<CompanyDTO | null>(null);
+  const [batchEnriching, setBatchEnriching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const categories = useMemo(() => parseCategories(categoryInput), [categoryInput]);
+  const startScan = useStartRadarScan();
+  const enrichCompany = useEnrichCompany();
+  const radarCompaniesQuery = useRadarCompanies(
+    submittedInput?.city ?? "",
+    phase2Categories,
+    phase2Categories.length > 0
+  );
+  const deepProcessing = phase2Categories.length > 0 && (
+    radarCompaniesQuery.isLoading ||
+    (radarCompaniesQuery.data?.length ?? 0) === 0 ||
+    (radarCompaniesQuery.data ?? []).some(({ company }) => company.enrichmentStatus === "PENDING")
+  );
+  const radarResults = useRadarResults(
+    radarQuery,
+    radarQuery?.categories.length ?? 0,
+    deepProcessing
+  );
+  const opportunities = radarResults.data ?? [];
+  const isPhase1Processing = Boolean(radarQuery) && opportunities.length < (radarQuery?.categories.length ?? 0);
+  const selectedWinners = winnerCategories(opportunities, selectedOpportunityIds);
+
+  const closeEvidence = useCallback(() => setSelectedCompany(null), []);
+
+  const buildInput = (targetCategories: string[], deepCount: number): MarketRadarScanInput => ({
+    country: country.trim(),
+    state: state.trim(),
+    city: city.trim(),
+    district: district.trim() || null,
+    radiusKm,
+    categories: targetCategories,
+    sampleSize,
+    deepEnrichmentTopCategories: deepCount
+  });
+
+  const validateFilters = (): string | null => {
+    if (state.trim().length < 2) return "Informe o estado da varredura.";
+    if (city.trim().length < 2) return "Informe a cidade ou região da varredura.";
+    if (categories.length === 0) return "Informe ao menos um segmento.";
+    if (categories.some((category) => category.length < 2)) return "Cada segmento deve ter ao menos 2 caracteres.";
+    return null;
+  };
+
+  const handlePhase1 = async () => {
+    const validationError = validateFilters();
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+    setError(null);
+    const input = buildInput(categories, 0);
+    const calculatedFrom = new Date(Date.now() - 1_000);
+    try {
+      await startScan.mutateAsync(input);
+      setSubmittedInput(input);
+      setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
+      setPhase2Categories([]);
+      setSelectedOpportunityIds(new Set());
+      setSelectedCompanyIds(new Set());
+    } catch (scanError) {
+      setError(apiErrorMessage(scanError));
+    }
+  };
+
+  const handlePhase2 = async () => {
+    if (!submittedInput || selectedWinners.length === 0) return;
+    setError(null);
+    const input = { ...submittedInput, categories: selectedWinners, deepEnrichmentTopCategories: selectedWinners.length };
+    const calculatedFrom = new Date(Date.now() - 1_000);
+    try {
+      await startScan.mutateAsync(input);
+      setSubmittedInput(input);
+      setPhase2Categories(selectedWinners);
+      setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
+      setSelectedCompanyIds(new Set());
+    } catch (scanError) {
+      setError(apiErrorMessage(scanError));
+    }
+  };
+
+  const handleSelectedEnrichment = async () => {
+    if (selectedCompanyIds.size === 0) return;
+    setBatchEnriching(true);
+    setError(null);
+    try {
+      for (const companyId of selectedCompanyIds) {
+        await enrichCompany.mutateAsync({ companyId });
+      }
+      setSelectedCompanyIds(new Set());
+    } catch (enrichmentError) {
+      setError(apiErrorMessage(enrichmentError));
+    } finally {
+      setBatchEnriching(false);
+    }
+  };
+
+  const toggleOpportunity = (id: string) => {
+    setSelectedOpportunityIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleCompany = (id: string) => {
+    setSelectedCompanyIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  return (
+    <main className="page page-wide radar-page">
+      <header className="radar-hero">
+        <div className="radar-hero-copy">
+          <span className="radar-hero-icon"><Radar size={25} /></span>
+          <div>
+            <span className="eyebrow">Data Engine · Inteligência local</span>
+            <h1>Radar de Oportunidades Locais</h1>
+            <p>Compare segmentos com uma amostra leve e aprofunde somente onde os sinais comerciais forem mais fortes.</p>
+          </div>
+        </div>
+        <div className="radar-phase-legend" aria-label="Etapas do radar">
+          <span className={radarQuery ? "is-complete" : "is-active"}><Search size={15} /> Fase 1 · Varredura</span>
+          <ArrowRight size={15} />
+          <span className={phase2Categories.length > 0 ? "is-active" : ""}><Sparkles size={15} /> Fase 2 · Enriquecimento</span>
+        </div>
+      </header>
+
+      {error ? <div className="alert-error radar-alert" role="alert"><AlertCircle size={18} /> {error}</div> : null}
+
+      <section className="card radar-filter-card" aria-labelledby="radar-filter-title">
+        <div className="radar-filter-heading">
+          <div>
+            <span className="radar-step-number">1</span>
+            <div><h2 id="radar-filter-title">Defina o mercado</h2><p>Separe segmentos por vírgula para compará-los na mesma região.</p></div>
+          </div>
+          <span className="badge badge-blue">10–20 empresas por segmento</span>
+        </div>
+        <div className="radar-filter-grid">
+          <div className="field"><label htmlFor="radar-country">País</label><input id="radar-country" className="input" value={country} onChange={(event) => setCountry(event.target.value)} /></div>
+          <div className="field"><label htmlFor="radar-state">Estado</label><input id="radar-state" className="input" placeholder="São Paulo" value={state} onChange={(event) => setState(event.target.value)} /></div>
+          <div className="field"><label htmlFor="radar-city">Cidade ou região</label><div className="input-with-icon"><MapPin size={16} /><input id="radar-city" className="input" placeholder="São Paulo" value={city} onChange={(event) => setCity(event.target.value)} /></div></div>
+          <div className="field"><label htmlFor="radar-district">Bairro <span className="optional-label">opcional</span></label><input id="radar-district" className="input" placeholder="Moema" value={district} onChange={(event) => setDistrict(event.target.value)} /></div>
+          <div className="field radar-category-field">
+            <label htmlFor="radar-categories">Segmentos ou categorias</label>
+            <div className="input-with-icon"><Building2 size={16} /><input id="radar-categories" className="input" value={categoryInput} onChange={(event) => setCategoryInput(event.target.value)} /></div>
+            <div className="radar-category-chips" aria-label="Sugestões de categorias">
+              {CATEGORY_SUGGESTIONS.map((suggestion) => (
+                <button key={suggestion} type="button" onClick={() => setCategoryInput((current) => parseCategories(`${current},${suggestion}`).join(", "))}>+ {suggestion}</button>
+              ))}
+            </div>
+          </div>
+          <div className="field"><label htmlFor="radar-radius">Raio</label><select id="radar-radius" className="select" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value))}><option value={5}>5 km</option><option value={10}>10 km</option><option value={20}>20 km</option><option value={30}>30 km</option></select></div>
+          <div className="field"><label htmlFor="radar-sample">Amostra por segmento</label><select id="radar-sample" className="select" value={sampleSize} onChange={(event) => setSampleSize(Number(event.target.value))}><option value={10}>10 empresas</option><option value={15}>15 empresas</option><option value={20}>20 empresas</option></select></div>
+          <button type="button" className="btn btn-primary btn-lg radar-scan-button" disabled={startScan.isPending} onClick={() => void handlePhase1()}>
+            {startScan.isPending && phase2Categories.length === 0 ? <span className="spinner spinner-sm spinner-light" /> : <Search size={17} />}
+            {startScan.isPending && phase2Categories.length === 0 ? "Acionando Radar..." : "Acionar Radar (Fase 1)"}
+          </button>
+        </div>
+      </section>
+
+      {radarQuery ? (
+        <section className="radar-results-section" aria-labelledby="radar-results-title">
+          <div className="radar-section-heading">
+            <div><span className="radar-step-number">2</span><div><h2 id="radar-results-title">Oportunidades por categoria</h2><p>O score considera cobertura de contato, lacuna digital confirmada e densidade do mercado.</p></div></div>
+            {isPhase1Processing ? <span className="radar-worker-status"><span className="spinner spinner-sm" /> Varredura em andamento via Worker...</span> : <span className="badge badge-green"><CheckCircle2 size={13} /> Fase 1 concluída</span>}
+          </div>
+
+          {radarResults.isLoading && opportunities.length === 0 ? (
+            <div className="card"><LoadingState label="Mapeando oportunidades locais..." /></div>
+          ) : radarResults.isError ? (
+            <div className="card"><ErrorState message={apiErrorMessage(radarResults.error)} onRetry={() => void radarResults.refetch()} /></div>
+          ) : opportunities.length === 0 ? (
+            <div className="card"><LoadingState label="Aguardando os primeiros resultados do worker..." /></div>
+          ) : (
+            <div className="radar-opportunity-grid">
+              {opportunities.map((opportunity, index) => (
+                <article key={opportunity.id} className={`radar-opportunity-card ${selectedOpportunityIds.has(opportunity.id) ? "is-selected" : ""}`}>
+                  <div className="radar-opportunity-topline"><span className="radar-rank">#{index + 1}</span><label className="radar-select-control"><input type="checkbox" checked={selectedOpportunityIds.has(opportunity.id)} onChange={() => toggleOpportunity(opportunity.id)} /><span>Fase 2</span></label></div>
+                  <div className="radar-opportunity-title"><span><Building2 size={18} /></span><div><h3>{opportunity.category}</h3><p>{opportunity.city} · amostra de {opportunity.sampleSize}</p></div></div>
+                  <div className="radar-score-row"><div className={`radar-score-ring ${scoreClass(opportunity)}`}><strong>{opportunity.opportunityScore}</strong><span>/100</span></div><div><span>Oportunidade digital</span><ConfidenceBadge confidence={opportunity.confidenceLevel} /></div></div>
+                  <div className="radar-signal-grid"><div><strong>{opportunity.companiesFound}</strong><span>empresas</span></div><div><strong>{Math.round(opportunity.contactCoverage * 100)}%</strong><span>com contato</span></div><div><strong>{Math.round(opportunity.confirmedDigitalGap * 100)}%</strong><span>lacuna confirmada</span></div></div>
+                  <p className="radar-confidence-note">Confiança {opportunity.confidenceScore}/100 · {opportunity.websitesUnknown} websites ainda UNKNOWN</p>
+                </article>
+              ))}
+            </div>
+          )}
+
+          {opportunities.length > 0 && !isPhase1Processing ? (
+            <div className="radar-phase2-action">
+              <div><span className="radar-phase2-icon"><Sparkles size={20} /></span><div><h3>Aprofundar somente onde vale a pena</h3><p>{selectedOpportunityIds.size > 0 ? `${selectedOpportunityIds.size} categorias selecionadas manualmente.` : `O Radar selecionará até ${selectedWinners.length} categorias qualificadas.`}</p></div></div>
+              <button type="button" className="btn btn-primary btn-lg" disabled={startScan.isPending || selectedWinners.length === 0} onClick={() => void handlePhase2()}>{startScan.isPending ? <span className="spinner spinner-sm spinner-light" /> : <Sparkles size={17} />} Enriquecer Categorias Vencedoras (Fase 2)</button>
+            </div>
+          ) : null}
+        </section>
+      ) : (
+        <section className="card radar-empty-intro"><Radar size={42} /><div><h2>Seu mapa de oportunidades aparecerá aqui</h2><p>O Radar usa UNKNOWN de forma conservadora: ausência não confirmada nunca é tratada como falha digital.</p></div></section>
+      )}
+
+      {phase2Categories.length > 0 ? (
+        <section className="card radar-companies-card" aria-labelledby="radar-companies-title">
+          <div className="card-header radar-companies-header">
+            <div><span className="radar-step-number">3</span><div><h2 id="radar-companies-title">Leads das categorias vencedoras</h2><p>{phase2Categories.join(" · ")}</p></div></div>
+            <div className="inline-actions">
+              {deepProcessing ? <span className="radar-worker-status"><span className="spinner spinner-sm" /> Enriquecimento em andamento via Worker...</span> : <span className="badge badge-green"><CheckCircle2 size={13} /> Dados atualizados</span>}
+              <button type="button" className="btn btn-sm" disabled={selectedCompanyIds.size === 0 || batchEnriching} onClick={() => void handleSelectedEnrichment()}>{batchEnriching ? <span className="spinner spinner-sm" /> : <Sparkles size={15} />} Enriquecer selecionadas ({selectedCompanyIds.size})</button>
+            </div>
+          </div>
+
+          {radarCompaniesQuery.isLoading ? (
+            <LoadingState label="Preparando empresas vencedoras..." />
+          ) : radarCompaniesQuery.isError ? (
+            <ErrorState message={apiErrorMessage(radarCompaniesQuery.error)} onRetry={() => void radarCompaniesQuery.refetch()} />
+          ) : (radarCompaniesQuery.data?.length ?? 0) === 0 ? (
+            <EmptyState title="Worker preparando os leads" description="As empresas aparecerão automaticamente assim que as categorias vencedoras forem persistidas no CRM." />
+          ) : (
+            <div className="radar-company-list">
+              {radarCompaniesQuery.data?.map(({ company, radarCategory }) => {
+                const opportunity = categoryScore(radarCategory, opportunities);
+                return (
+                  <article key={company.id} className="radar-company-row">
+                    <label className="radar-company-check"><input type="checkbox" checked={selectedCompanyIds.has(company.id)} onChange={() => toggleCompany(company.id)} /><span className="sr-only">Selecionar {company.name}</span></label>
+                    <span className="radar-company-avatar">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
+                    <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
+                    <div className="radar-company-contacts"><span className={company.phone || company.whatsapp ? "is-confirmed" : ""}><Phone size={14} /> {company.phone || company.whatsapp || "Contato UNKNOWN"}</span><span className={company.websiteUrl ? "is-confirmed" : ""}><Globe size={14} /> {company.websiteUrl ? "Website encontrado" : "Website UNKNOWN"}</span></div>
+                    <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
+                    <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      <RadarEvidenceDrawer company={selectedCompany} onClose={closeEvidence} />
+    </main>
+  );
+}

@@ -56,3 +56,16 @@ export const marketRadarScanSchema = z.object({
   deepEnrichmentTopCategories: z.number().int().min(0).max(5).default(0)
 });
 export type MarketRadarScanInput = z.infer<typeof marketRadarScanSchema>;
+
+export const marketRadarResultsQuerySchema = z.object({
+  city: z.string().trim().min(2).max(120),
+  categories: z
+    .string()
+    .trim()
+    .transform((value) => value.split(",").map((category) => category.trim()).filter(Boolean))
+    .pipe(z.array(z.string().min(2).max(160)).min(1).max(20))
+    .optional(),
+  calculatedFrom: z.coerce.date().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(20)
+});
+export type MarketRadarResultsQuery = z.infer<typeof marketRadarResultsQuerySchema>;

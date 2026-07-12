@@ -19,6 +19,7 @@ import { useAuth } from "../lib/auth.js";
 const NAV_ITEMS = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, end: true },
   { to: "/app/searches", label: "Pesquisas", icon: Search, end: false },
+  { to: "/app/radar", label: "Radar local", icon: Radar, end: false },
   { to: "/app/opportunities", label: "Oportunidades", icon: Target, end: false },
   { to: "/app/companies", label: "Empresas", icon: Building2, end: false },
   { to: "/app/crm", label: "CRM", icon: KanbanSquare, end: false },
