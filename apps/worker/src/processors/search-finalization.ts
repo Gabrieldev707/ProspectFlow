@@ -2,6 +2,7 @@ import { type Job } from "bullmq";
 import { getPrisma } from "@prospectflow/database";
 import { type SearchFinalizationJobData } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
+import { recalculateMarketOpportunity } from "../services/radar-recalculation.js";
 
 /** Stage 5: mark the search as completed (spec section 17). */
 export async function processSearchFinalization(
@@ -58,6 +59,18 @@ export async function processSearchFinalization(
       providerCostEstimate: searchCost + detailsCost
     }
   });
+
+  const marketOpportunityId =
+    typeof baseMetadata.marketOpportunityId === "string"
+      ? baseMetadata.marketOpportunityId
+      : null;
+  if (marketOpportunityId) {
+    await recalculateMarketOpportunity(prisma, {
+      organizationId,
+      searchId,
+      marketOpportunityId
+    });
+  }
 
   logger.info(
     { searchId, totalCompanies: search.totalCompanies, detailsRequestCount },

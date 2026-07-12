@@ -1,13 +1,39 @@
 import { type Job } from "bullmq";
-import { getPrisma } from "@prospectflow/database";
+import { EvidenceEngineService, getPrisma } from "@prospectflow/database";
 import {
   calculateMarketRadar,
+  type ExternalCompany,
   type MarketRadarMetrics,
   type MarketRadarScanJobData
 } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
 import { getPlacesProvider } from "../providers/places/factory.js";
 import { SearchPlanner } from "../providers/places/search-planner.js";
+import { enqueueEnrichmentBulk } from "../queues.js";
+import { registerProviderEvidence } from "../services/provider-evidence.js";
+
+export interface RadarSample {
+  category: string;
+  marketOpportunityId: string;
+  opportunityScore: number;
+  companies: ExternalCompany[];
+}
+
+export function selectDeepEnrichmentCategories(
+  samples: RadarSample[],
+  count: number
+): RadarSample[] {
+  return [...samples]
+    .sort((left, right) => right.opportunityScore - left.opportunityScore)
+    .slice(0, Math.max(0, Math.min(count, 5)));
+}
+
+function normalizeName(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[^a-z0-9]/g, "");
+}
 
 /** Phase 1: small provider-only samples. No website scraping is triggered here. */
 export async function processRadarScan(
@@ -26,6 +52,7 @@ export async function processRadarScan(
 
   const provider = getPlacesProvider();
   let processed = 0;
+  const samples: RadarSample[] = [];
   for (const category of data.categories) {
     const planner = new SearchPlanner(provider);
     const { companies } = await planner.execute({
@@ -58,7 +85,7 @@ export async function processRadarScan(
     };
     const score = calculateMarketRadar(metrics);
 
-    await prisma.marketOpportunity.create({
+    const marketOpportunity = await prisma.marketOpportunity.create({
       data: {
         organizationId: data.organizationId,
         city: data.city,
@@ -68,12 +95,154 @@ export async function processRadarScan(
         sampleSize: companies.length
       }
     });
+    samples.push({
+      category,
+      marketOpportunityId: marketOpportunity.id,
+      opportunityScore: score.opportunityScore,
+      companies
+    });
     processed += 1;
     await job.updateProgress(Math.round((processed / data.categories.length) * 100));
   }
 
+  const selected = selectDeepEnrichmentCategories(
+    samples,
+    data.deepEnrichmentTopCategories ?? 0
+  );
+  for (const sample of selected) {
+    const runToken = `${data.runToken}:${normalizeName(sample.category)}`;
+    const dataSourceByProvider = {
+      google: "GOOGLE_PLACES",
+      geoapify: "GEOAPIFY",
+      mock: "MOCK"
+    } as const;
+    const dataSource =
+      dataSourceByProvider[provider.name as keyof typeof dataSourceByProvider] ?? "MOCK";
+    const search = await prisma.search.create({
+      data: {
+        organizationId: data.organizationId,
+        createdById: data.userId,
+        name: `Radar: ${sample.category} em ${data.city}`,
+        country: data.country,
+        state: data.state,
+        city: data.city,
+        district: data.district,
+        radiusKm: data.radiusKm,
+        niche: sample.category,
+        maxResults: data.sampleSize,
+        status: sample.companies.length > 0 ? "RUNNING" : "COMPLETED",
+        totalCompanies: sample.companies.length,
+        processedCompanies: 0,
+        dataSource,
+        providerName: provider.name,
+        isDemoData: dataSource === "MOCK",
+        collectedAt: new Date(),
+        providerRequestId: runToken,
+        providerMetadata: {
+          marketOpportunityId: sample.marketOpportunityId,
+          radarRunToken: data.runToken,
+          deepEnrichment: true
+        }
+      }
+    });
+    const evidenceEngine = new EvidenceEngineService(prisma);
+    const companyIds: string[] = [];
+
+    for (const [index, external] of sample.companies.entries()) {
+      const mapping = await prisma.companyExternalMapping.upsert({
+        where: {
+          organizationId_provider_externalId: {
+            organizationId: data.organizationId,
+            provider: external.provider,
+            externalId: external.externalId
+          }
+        },
+        create: {
+          provider: external.provider,
+          externalId: external.externalId,
+          sourceUrl: external.googleMapsUrl,
+          organization: { connect: { id: data.organizationId } },
+          company: {
+            create: {
+              organization: { connect: { id: data.organizationId } },
+              externalProvider: external.provider,
+              externalId: external.externalId,
+              name: external.name,
+              normalizedName: normalizeName(external.name),
+              category: external.category,
+              subCategory: external.subCategory,
+              facebookUrl: external.facebookUrl,
+              linkedinUrl: external.linkedinUrl,
+              googleMapsUrl: external.googleMapsUrl,
+              district: external.district,
+              city: external.city,
+              state: external.state,
+              country: external.country,
+              postalCode: external.postalCode,
+              latitude: external.latitude,
+              longitude: external.longitude,
+              rating: external.rating,
+              reviewsCount: external.reviewsCount,
+              priceLevel: external.priceLevel,
+              businessStatus: external.businessStatus,
+              websiteStatus: "UNKNOWN",
+              enrichmentStatus: "PENDING"
+            }
+          }
+        },
+        update: {
+          sourceUrl: external.googleMapsUrl ?? undefined,
+          company: {
+            update: {
+              name: external.name,
+              normalizedName: normalizeName(external.name),
+              category: external.category ?? undefined,
+              subCategory: external.subCategory ?? undefined,
+              enrichmentStatus: "PENDING"
+            }
+          }
+        },
+        select: { companyId: true }
+      });
+      await registerProviderEvidence(
+        evidenceEngine,
+        {
+          organizationId: data.organizationId,
+          companyId: mapping.companyId,
+          searchId: search.id,
+          runId: runToken
+        },
+        external
+      );
+      await prisma.searchCompany.upsert({
+        where: {
+          searchId_companyId: { searchId: search.id, companyId: mapping.companyId }
+        },
+        create: { searchId: search.id, companyId: mapping.companyId, position: index + 1 },
+        update: { position: index + 1 }
+      });
+      companyIds.push(mapping.companyId);
+    }
+
+    if (companyIds.length > 0) {
+      await enqueueEnrichmentBulk(
+        companyIds.map((companyId) => ({
+          searchId: search.id,
+          companyId,
+          organizationId: data.organizationId,
+          runToken
+        }))
+      );
+    }
+  }
+
   logger.info(
-    { organizationId: data.organizationId, city: data.city, categories: processed },
+    {
+      organizationId: data.organizationId,
+      city: data.city,
+      categories: processed,
+      deepCategories: selected.map((sample) => sample.category)
+    },
     "radar: superficial scan completed"
   );
 }
