@@ -1,6 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, ArrowLeft, Building2, FileText, Search } from "lucide-react";
-import { useState } from "react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  FileText,
+  MapPin,
+  Search
+} from "lucide-react";
+import { useDeferredValue, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   RecommendedService,
@@ -11,14 +20,15 @@ import {
 import { LoadingState } from "../components/states.js";
 import { api, apiErrorMessage } from "../lib/api.js";
 import { SERVICE_LABELS } from "../lib/labels.js";
+import "../styles/polish.css";
 
 export function NewProposalPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-
-  const [companyId, setCompanyId] = useState<string>(params.get("companyId") ?? "");
-  const [companyName, setCompanyName] = useState<string>("");
+  const [companyId, setCompanyId] = useState(params.get("companyId") ?? "");
+  const [companyName, setCompanyName] = useState("");
   const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search.trim());
   const [title, setTitle] = useState("");
   const [service, setService] = useState<RecommendedService>(
     (params.get("service") as RecommendedService) || RecommendedService.LANDING_PAGE
@@ -27,11 +37,11 @@ export function NewProposalPage() {
   const [creating, setCreating] = useState(false);
 
   const companiesQuery = useQuery({
-    queryKey: ["proposal-company-search", search],
+    queryKey: ["proposal-company-search", deferredSearch],
     queryFn: async () =>
       (
         await api.get<PaginatedDTO<CompanyDTO>>("/companies", {
-          params: { search: search || undefined, perPage: 8 }
+          params: { search: deferredSearch || undefined, perPage: 8 }
         })
       ).data,
     enabled: !companyId
@@ -46,33 +56,25 @@ export function NewProposalPage() {
 
   const selectedCompany = selectedCompanyQuery.data?.company ?? null;
   const effectiveCompanyName = selectedCompany?.name ?? companyName;
+  const automaticTitle = `${SERVICE_LABELS[service]} para ${effectiveCompanyName || "cliente"}`;
+  const ready = Boolean(companyId && service);
 
-  const validateAndCreate = () => {
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setError(null);
+
     if (!companyId) {
-      setError("Por favor, selecione uma empresa na lista acima antes de criar a proposta.");
+      setError("Selecione uma empresa antes de criar a proposta.");
       document.getElementById("company-card")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
 
-    const finalTitle =
-      title.trim() ||
-      `${SERVICE_LABELS[service]} para ${effectiveCompanyName || "cliente"}`;
-
-    if (finalTitle.length < 2) {
-      setError("O título da proposta deve ter pelo menos 2 caracteres.");
-      return;
-    }
-    if (finalTitle.length > 200) {
-      setError("O título da proposta não pode exceder 200 caracteres.");
+    const finalTitle = title.trim() || automaticTitle;
+    if (finalTitle.length < 2 || finalTitle.length > 200) {
+      setError("O título deve ter entre 2 e 200 caracteres.");
       return;
     }
 
-    void create(finalTitle);
-  };
-
-  const create = async (finalTitle: string) => {
-    setError(null);
     setCreating(true);
     try {
       const { data } = await api.post<ProposalDTO>("/proposals", {
@@ -81,202 +83,164 @@ export function NewProposalPage() {
         selectedService: service
       });
       navigate(`/app/proposals/${data.id}`);
-    } catch (err) {
-      setError(apiErrorMessage(err));
+    } catch (requestError) {
+      setError(apiErrorMessage(requestError));
     } finally {
       setCreating(false);
     }
   };
 
+  const clearCompany = () => {
+    setCompanyId("");
+    setCompanyName("");
+    setSearch("");
+    setError(null);
+  };
+
   return (
-    <main className="page">
-      <div className="page-header">
-        <div>
+    <main className="page new-proposal-page">
+      <div className="page-header page-header-featured">
+        <div className="title-with-back">
           <button
             type="button"
             className="back-button"
             onClick={() => navigate("/app/proposals")}
-            aria-label="Voltar"
+            aria-label="Voltar para propostas"
           >
             <ArrowLeft size={18} />
           </button>
-          <h1 style={{ marginTop: 8 }}>Nova proposta</h1>
-          <p>Escolha a empresa e o serviço para começar o orçamento.</p>
+          <div>
+            <span className="eyebrow">Novo documento comercial</span>
+            <h1>Nova proposta</h1>
+            <p>Defina o cliente e o serviço; o editor completo será aberto em seguida.</p>
+          </div>
         </div>
       </div>
 
       {error ? (
-        <div className="alert-error" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <div className="alert-error proposal-create-error" role="alert">
           <AlertCircle size={18} />
           <span>{error}</span>
         </div>
       ) : null}
 
-      <div className="card" id="company-card">
-        <div className="card-header">
-          <h2>
-            <Building2 size={16} style={{ verticalAlign: "-3px" }} /> 1. Selecionar Empresa
-          </h2>
-        </div>
-        <div className="card-body section-stack">
-          {companyId ? (
-            <div
-              className="inline-actions"
-              style={{
-                justifyContent: "space-between",
-                background: "#f0fdf4",
-                border: "1px solid #bbf7d0",
-                padding: "10px 14px",
-                borderRadius: 8
-              }}
-            >
-              <div>
-                <strong style={{ color: "#166534" }}>✓ Empresa selecionada:</strong>{" "}
-                <span>{effectiveCompanyName || companyId}</span>
-              </div>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => {
-                  setCompanyId("");
-                  setCompanyName("");
-                }}
-              >
-                Trocar empresa
-              </button>
-            </div>
-          ) : (
-            <>
-              <div
-                style={{
-                  padding: "8px 12px",
-                  background: "#fffbeb",
-                  border: "1px solid #fde68a",
-                  borderRadius: 6,
-                  color: "#92400e",
-                  fontSize: 13
-                }}
-              >
-                ⚠️ Nenhuma empresa selecionada no momento. Digite para buscar e clique no botão <strong>Selecionar</strong> ao lado da empresa desejada.
-              </div>
-              <div className="input-with-icon">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  className="input"
-                  placeholder="Buscar empresa pelo nome..."
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    if (error) setError(null);
-                  }}
-                />
-              </div>
-              {companiesQuery.isLoading ? (
-                <LoadingState />
-              ) : (companiesQuery.data?.items ?? []).length === 0 ? (
-                <div className="muted small" style={{ padding: "16px 0", textAlign: "center" }}>
-                  Nenhuma empresa encontrada com esse termo.{" "}
-                  <Link to="/app/search" style={{ color: "#2563eb", textDecoration: "underline" }}>
-                    Faça uma nova busca
-                  </Link>{" "}
-                  para descobrir mais empresas.
+      <form className="proposal-create-layout" onSubmit={(event) => void submit(event)}>
+        <div className="proposal-create-main">
+          <section className="card proposal-create-section" id="company-card">
+            <header className="proposal-create-section-header">
+              <span className="proposal-step-number">1</span>
+              <div><h2>Escolha a empresa</h2><p>A proposta ficará vinculada ao histórico desse cliente.</p></div>
+              {companyId ? <CheckCircle2 size={19} className="proposal-step-complete" /> : null}
+            </header>
+            <div className="proposal-create-section-body">
+              {companyId ? (
+                <div className="proposal-selected-company">
+                  <span className="company-avatar" aria-hidden="true">
+                    {(effectiveCompanyName || "CL").slice(0, 2).toLocaleUpperCase("pt-BR")}
+                  </span>
+                  <div>
+                    <span>Empresa selecionada</span>
+                    <strong>{selectedCompanyQuery.isLoading ? "Carregando empresa..." : effectiveCompanyName || companyId}</strong>
+                    {selectedCompany ? <small>{[selectedCompany.category, selectedCompany.city].filter(Boolean).join(" · ")}</small> : null}
+                  </div>
+                  <button type="button" className="btn btn-sm" onClick={clearCompany}>Trocar empresa</button>
                 </div>
               ) : (
-                <div className="table-wrap">
-                  <table className="table">
-                    <tbody>
-                      {(companiesQuery.data?.items ?? []).map((company) => (
-                        <tr key={company.id}>
-                          <td>
-                            <strong>{company.name}</strong>
-                            <div className="muted small">
-                              {[company.category, company.city]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </div>
-                          </td>
-                          <td style={{ width: 120, textAlign: "right" }}>
-                            <button
-                              type="button"
-                              className="btn btn-primary btn-sm"
-                              onClick={() => {
-                                setCompanyId(company.id);
-                                setCompanyName(company.name);
-                                setError(null);
-                              }}
-                            >
-                              Selecionar
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      </div>
+                <>
+                  <div className="field">
+                    <label htmlFor="proposal-company-search">Buscar na sua base</label>
+                    <div className="input-with-icon proposal-company-search">
+                      <Search size={16} aria-hidden="true" />
+                      <input
+                        id="proposal-company-search"
+                        className="input"
+                        type="search"
+                        placeholder="Digite o nome, segmento ou cidade"
+                        value={search}
+                        onChange={(event) => {
+                          setSearch(event.target.value);
+                          setError(null);
+                        }}
+                      />
+                    </div>
+                  </div>
 
-      <div className="card">
-        <div className="card-header">
-          <h2>
-            <FileText size={16} style={{ verticalAlign: "-3px" }} /> 2. Detalhes da Proposta
-          </h2>
+                  {companiesQuery.isLoading ? (
+                    <LoadingState label="Consultando empresas..." />
+                  ) : (companiesQuery.data?.items ?? []).length === 0 ? (
+                    <div className="proposal-company-empty">
+                      <Building2 size={22} />
+                      <div><strong>Nenhuma empresa encontrada</strong><p>Amplie o termo ou adicione novos negócios à sua base.</p></div>
+                      <Link className="btn btn-sm" to="/app/searches/new">Buscar empresas</Link>
+                    </div>
+                  ) : (
+                    <div className="proposal-company-options" role="listbox" aria-label="Empresas encontradas">
+                      {(companiesQuery.data?.items ?? []).map((company) => (
+                        <button
+                          key={company.id}
+                          type="button"
+                          role="option"
+                          aria-selected="false"
+                          onClick={() => {
+                            setCompanyId(company.id);
+                            setCompanyName(company.name);
+                            setError(null);
+                          }}
+                        >
+                          <span className="company-avatar" aria-hidden="true">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
+                          <span><strong>{company.name}</strong><small><MapPin size={12} /> {[company.category, company.city].filter(Boolean).join(" · ") || "Contexto não informado"}</small></span>
+                          <ArrowRight size={16} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+
+          <section className="card proposal-create-section">
+            <header className="proposal-create-section-header">
+              <span className="proposal-step-number">2</span>
+              <div><h2>Defina o ponto de partida</h2><p>O escopo, valores e conteúdo serão ajustados no editor.</p></div>
+              {service ? <CheckCircle2 size={19} className="proposal-step-complete" /> : null}
+            </header>
+            <div className="proposal-create-section-body proposal-details-grid">
+              <div className="field">
+                <label htmlFor="proposal-service">Serviço principal</label>
+                <select id="proposal-service" className="select" value={service} onChange={(event) => setService(event.target.value as RecommendedService)}>
+                  {Object.values(RecommendedService).map((value) => <option key={value} value={value}>{SERVICE_LABELS[value]}</option>)}
+                </select>
+              </div>
+              <div className="field">
+                <label htmlFor="proposal-title">Título <span className="field-optional">opcional</span></label>
+                <input id="proposal-title" className="input" maxLength={200} placeholder={automaticTitle} value={title} onChange={(event) => setTitle(event.target.value)} />
+                <small>Se ficar vazio, usaremos “{automaticTitle}”.</small>
+              </div>
+            </div>
+          </section>
         </div>
-        <div className="card-body section-stack">
-          <div className="field">
-            <label htmlFor="proposal-title">Título do Orçamento / Proposta</label>
-            <input
-              id="proposal-title"
-              className="input"
-              placeholder={`Ex.: ${SERVICE_LABELS[service]} para ${effectiveCompanyName || "..."}`}
-              value={title}
-              onChange={(event) => {
-                setTitle(event.target.value);
-                if (error) setError(null);
-              }}
-            />
-            <span className="muted small">
-              Se deixado em branco, será preenchido automaticamente com o serviço e o nome da empresa.
-            </span>
+
+        <aside className="proposal-create-summary">
+          <div className="proposal-summary-icon"><FileText size={20} /></div>
+          <span className="eyebrow">Resumo inicial</span>
+          <h2>{title.trim() || automaticTitle}</h2>
+          <dl>
+            <div><dt>Empresa</dt><dd>{effectiveCompanyName || "Selecione uma empresa"}</dd></div>
+            <div><dt>Serviço</dt><dd>{SERVICE_LABELS[service]}</dd></div>
+            <div><dt>Próxima etapa</dt><dd>Montar escopo e valores</dd></div>
+          </dl>
+          <div className={`proposal-ready-state ${ready ? "is-ready" : ""}`}>
+            {ready ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+            <span>{ready ? "Pronta para criar" : "Escolha uma empresa para continuar"}</span>
           </div>
-          <div className="field">
-            <label htmlFor="proposal-service">Serviço Principal</label>
-            <select
-              id="proposal-service"
-              className="input"
-              value={service}
-              onChange={(event) => setService(event.target.value as RecommendedService)}
-            >
-              {Object.values(RecommendedService).map((value) => (
-                <option key={value} value={value}>
-                  {SERVICE_LABELS[value]}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="inline-actions" style={{ marginTop: 8 }}>
-            <button
-              type="button"
-              className="btn btn-primary"
-              disabled={creating}
-              onClick={() => validateAndCreate()}
-            >
-              {creating ? <span className="spinner spinner-sm" /> : null}
-              {creating ? "Criando proposta..." : "Criar proposta ➔"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => navigate("/app/proposals")}
-            >
-              Cancelar
-            </button>
-          </div>
-        </div>
-      </div>
+          <button type="submit" className="btn btn-primary btn-lg" disabled={creating}>
+            {creating ? <span className="spinner spinner-sm spinner-light" /> : <ArrowRight size={16} />}
+            {creating ? "Criando proposta..." : "Criar e abrir editor"}
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => navigate("/app/proposals")} disabled={creating}>Cancelar</button>
+        </aside>
+      </form>
     </main>
   );
 }
