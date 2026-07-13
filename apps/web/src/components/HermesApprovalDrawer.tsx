@@ -95,6 +95,7 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
 
   const price = approval?.decision.suggestedPriceRange;
   const channel = approval ? CHANNEL_LABELS[approval.decision.recommendedChannel] : "canal";
+  const busy = approveAction.isPending || rejectAction.isPending;
 
   return (
     <Modal
@@ -102,6 +103,9 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
       size="drawer"
       title={approval ? `Contato com ${approval.company.name}` : "Aprovação Hermes"}
       description="Revise a recomendação. Nenhuma ação externa acontece antes da sua aprovação."
+      eyebrow="Revisão humana obrigatória"
+      icon={<Bot size={19} />}
+      closeDisabled={busy}
       onClose={onClose}
     >
       {approval ? (

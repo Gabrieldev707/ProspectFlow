@@ -316,6 +316,7 @@ export function SearchesPage() {
         description={pendingDelete ? `A pesquisa “${pendingDelete.name}”, suas empresas exclusivas, oportunidades, análises, atividades de CRM e propostas serão removidas permanentemente. Empresas usadas em outras pesquisas serão preservadas. O extrato de créditos continuará disponível para auditoria.` : ""}
         confirmLabel="Excluir pesquisa"
         tone="danger"
+        consequence="A exclusão dos dados exclusivos desta pesquisa não poderá ser desfeita."
         loading={
           actionMutation.isPending &&
           actionMutation.variables?.action === "delete" &&

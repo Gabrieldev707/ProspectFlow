@@ -504,6 +504,8 @@ export function SettingsPage() {
             : "Geração de conteúdo"
         }
         description="Detalhes operacionais exibidos sem revelar credenciais."
+        eyebrow="Diagnóstico de integração"
+        icon={integrationDetail === "places" ? <Globe2 size={19} /> : <Sparkles size={19} />}
         onClose={() => setIntegrationDetail(null)}
         footer={<button type="button" className="btn btn-primary" data-autofocus onClick={() => setIntegrationDetail(null)}>Entendi</button>}
       >
@@ -545,6 +547,8 @@ export function SettingsPage() {
         open={selectedTransaction !== null}
         title="Detalhes da movimentação"
         description="Informações completas do lançamento de créditos."
+        eyebrow="Extrato de créditos"
+        icon={<Coins size={19} />}
         size="sm"
         onClose={() => setSelectedTransaction(null)}
         footer={<button type="button" className="btn btn-primary" data-autofocus onClick={() => setSelectedTransaction(null)}>Fechar</button>}

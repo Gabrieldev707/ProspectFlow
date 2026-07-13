@@ -8,6 +8,7 @@ interface ConfirmDialogProps {
   confirmLabel?: string;
   cancelLabel?: string;
   tone?: "danger" | "warning" | "info";
+  consequence?: string;
   loading?: boolean;
   onConfirm(): void;
   onClose(): void;
@@ -20,19 +21,29 @@ export function ConfirmDialog({
   confirmLabel = "Confirmar",
   cancelLabel = "Cancelar",
   tone = "warning",
+  consequence,
   loading = false,
   onConfirm,
   onClose
 }: ConfirmDialogProps) {
   const Icon = tone === "danger" ? ShieldAlert : tone === "info" ? Info : AlertTriangle;
+  const heading =
+    tone === "danger"
+      ? "Confirme o impacto desta ação"
+      : tone === "info"
+        ? "Confirme para continuar"
+        : "Revise antes de continuar";
 
   return (
     <Modal
       open={open}
       title={title}
-      description={description}
+      description="Confirmação necessária"
+      eyebrow={tone === "danger" ? "Ação sensível" : "Revisão"}
+      icon={<Icon size={19} />}
       size="sm"
-      onClose={loading ? () => undefined : onClose}
+      closeDisabled={loading}
+      onClose={onClose}
       footer={
         <>
           <button type="button" className="btn" data-autofocus onClick={onClose} disabled={loading}>
@@ -52,7 +63,11 @@ export function ConfirmDialog({
     >
       <div className={`confirm-dialog-message confirm-${tone}`}>
         <span><Icon size={21} /></span>
-        <p>Revise esta ação antes de continuar. Alterações destrutivas não podem ser desfeitas.</p>
+        <div>
+          <strong>{heading}</strong>
+          <p>{description}</p>
+          {consequence ? <small>{consequence}</small> : null}
+        </div>
       </div>
     </Modal>
   );

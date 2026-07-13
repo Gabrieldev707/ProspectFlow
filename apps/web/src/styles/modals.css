@@ -1,0 +1,350 @@
+.modal-backdrop {
+  padding: 22px;
+  background: rgba(10, 23, 38, 0.62);
+  backdrop-filter: blur(6px) saturate(0.9);
+}
+
+.modal-panel {
+  border-color: rgba(255, 255, 255, 0.78);
+  border-radius: 18px;
+  box-shadow: 0 30px 90px rgba(5, 18, 34, 0.34), 0 2px 8px rgba(5, 18, 34, 0.1);
+}
+
+.modal-header {
+  min-height: 78px;
+  padding: 18px 20px 16px;
+  background: linear-gradient(115deg, #ffffff 0%, #f8fbff 72%, #f4f8fd 100%);
+}
+
+.modal-title-group {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 11px;
+}
+
+.modal-title-group > div {
+  min-width: 0;
+}
+
+.modal-title-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #cddff3;
+  border-radius: 11px;
+  color: var(--primary);
+  background: #edf5ff;
+}
+
+.modal-eyebrow {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--primary);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: 0.075em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.modal-header h2 {
+  font-size: 17.5px;
+}
+
+.modal-header p {
+  max-width: 610px;
+  font-size: 11.5px;
+}
+
+.modal-close {
+  flex: 0 0 auto;
+  border: 1px solid transparent;
+}
+
+.modal-close:hover:not(:disabled) {
+  border-color: var(--border);
+  background: #fff;
+}
+
+.modal-close:disabled {
+  cursor: not-allowed;
+  opacity: 0.38;
+}
+
+.modal-body {
+  padding: 20px;
+  overscroll-behavior: contain;
+}
+
+.modal-footer {
+  min-height: 62px;
+  padding: 12px 20px;
+  background: linear-gradient(180deg, #fbfcfd 0%, #f7f9fb 100%);
+}
+
+.modal-footer .btn {
+  min-height: 36px;
+}
+
+.confirm-dialog-message {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr);
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.confirm-dialog-message > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 11px;
+}
+
+.confirm-dialog-message strong {
+  display: block;
+  color: var(--ink-primary);
+  font-size: 13px;
+}
+
+.confirm-dialog-message p {
+  margin-top: 4px;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.confirm-dialog-message small {
+  display: block;
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.confirm-dialog-message.confirm-danger {
+  border-color: #f0ccd2;
+  background: #fff7f8;
+}
+
+.confirm-dialog-message.confirm-danger > span {
+  color: #b4233a;
+  background: #ffe7eb;
+}
+
+.confirm-dialog-message.confirm-warning {
+  border-color: #ecd8ab;
+  background: #fffaf0;
+}
+
+.confirm-dialog-message.confirm-warning > span {
+  color: #9a650d;
+  background: #fff0c9;
+}
+
+.confirm-dialog-message.confirm-info {
+  border-color: #cbdff5;
+  background: #f5f9fe;
+}
+
+.confirm-dialog-message.confirm-info > span {
+  color: #2468af;
+  background: #e3f0ff;
+}
+
+.transition-option-list {
+  display: grid;
+  gap: 10px;
+}
+
+.transition-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.16s ease;
+}
+
+.transition-option:hover,
+.transition-option:focus-visible {
+  border-color: #8ab6e8;
+  box-shadow: 0 5px 18px rgba(22, 87, 160, 0.09);
+  transform: translateY(-1px);
+}
+
+.transition-option-copy {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.transition-option-copy strong {
+  color: var(--ink-primary);
+  font-size: 13.5px;
+}
+
+.transition-option-copy small,
+.transition-guidance {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.transition-option-action {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+.transition-option-action.critical {
+  color: #a45f08;
+  background: #fff3d9;
+}
+
+.transition-guidance {
+  margin: 0;
+}
+
+.transition-route {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid #cfe0f3;
+  border-radius: 10px;
+  color: var(--ink-secondary);
+  background: #f5f9fe;
+  font-size: 12.5px;
+}
+
+.transition-route svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.transition-route strong {
+  color: var(--primary-strong);
+}
+
+.transition-context {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border-radius: 10px;
+  color: #245f9f;
+  background: #f2f7fd;
+}
+
+.transition-context > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.transition-context strong {
+  display: block;
+  color: var(--ink-primary);
+  font-size: 12.5px;
+}
+
+.transition-context p {
+  margin: 3px 0 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.field-optional {
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+.transition-confirmation {
+  padding: 11px 12px;
+  border: 1px solid #ead8aa;
+  border-radius: 10px;
+  background: #fffaf0;
+}
+
+.transition-confirmation > input {
+  margin-top: 2px;
+}
+
+.transition-confirmation > span {
+  display: grid;
+  gap: 2px;
+}
+
+.transition-confirmation strong {
+  color: var(--ink-primary);
+  font-size: 12.5px;
+}
+
+.transition-confirmation small {
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+@media (max-width: 720px) {
+  .modal-backdrop {
+    align-items: flex-end;
+    padding: 8px;
+  }
+
+  .modal-panel {
+    max-height: calc(100dvh - 16px);
+    border-radius: 16px;
+  }
+
+  .modal-sm,
+  .modal-md,
+  .modal-lg {
+    max-width: none;
+  }
+
+  .modal-header {
+    min-height: 70px;
+    padding: 15px;
+  }
+
+  .modal-title-icon {
+    width: 33px;
+    height: 33px;
+  }
+
+  .modal-body {
+    max-height: calc(100dvh - 154px);
+    padding: 16px;
+  }
+
+  .modal-footer {
+    flex-wrap: wrap;
+    padding: 11px 15px;
+  }
+
+  .modal-footer .btn {
+    flex: 1 1 auto;
+  }
+}

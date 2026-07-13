@@ -10,6 +10,7 @@ import {
   FileText,
   ListChecks,
   Plus,
+  ShieldAlert,
   Sparkles,
   Trash2
 } from "lucide-react";
@@ -1122,6 +1123,7 @@ export function ProposalEditorPage() {
         description={itemToDelete ? `O item “${itemToDelete.name}” será removido do escopo e dos valores da proposta.` : ""}
         confirmLabel="Excluir item"
         tone="danger"
+        consequence="Os valores da proposta serão recalculados sem este item."
         loading={itemMutation.isPending && itemMutation.variables?.method === "delete"}
         onClose={() => setItemToDelete(null)}
         onConfirm={() => {
@@ -1138,7 +1140,10 @@ export function ProposalEditorPage() {
         open={rejectOpen}
         title="Marcar proposta como recusada?"
         description="A proposta será encerrada e permanecerá disponível no histórico."
+        eyebrow="Decisão comercial"
+        icon={<ShieldAlert size={19} />}
         size="sm"
+        closeDisabled={transitionMutation.isPending}
         onClose={() => setRejectOpen(false)}
         footer={
           <>

@@ -8,7 +8,10 @@ interface ModalProps {
   description?: string;
   children: ReactNode;
   footer?: ReactNode;
+  icon?: ReactNode;
+  eyebrow?: string;
   size?: "sm" | "md" | "lg" | "drawer";
+  closeDisabled?: boolean;
   onClose(): void;
 }
 
@@ -21,12 +24,22 @@ export function Modal({
   description,
   children,
   footer,
+  icon,
+  eyebrow,
   size = "md",
+  closeDisabled = false,
   onClose
 }: ModalProps) {
   const titleId = useId();
   const descriptionId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const closeDisabledRef = useRef(closeDisabled);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    closeDisabledRef.current = closeDisabled;
+  }, [closeDisabled, onClose]);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +55,9 @@ export function Modal({
     }, 0);
 
     const handleEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape" && !closeDisabledRef.current) {
+        onCloseRef.current();
+      }
     };
     document.addEventListener("keydown", handleEscape);
 
@@ -52,7 +67,7 @@ export function Modal({
       document.removeEventListener("keydown", handleEscape);
       previousFocus?.focus();
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open) return null;
 
@@ -82,7 +97,7 @@ export function Modal({
       className="modal-backdrop"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (event.target === event.currentTarget && !closeDisabled) onClose();
       }}
     >
       <div
@@ -92,15 +107,26 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={description ? descriptionId : undefined}
+        aria-busy={closeDisabled || undefined}
         tabIndex={-1}
         onKeyDown={trapFocus}
       >
         <header className="modal-header">
-          <div>
-            <h2 id={titleId}>{title}</h2>
-            {description ? <p id={descriptionId}>{description}</p> : null}
+          <div className="modal-title-group">
+            {icon ? <span className="modal-title-icon" aria-hidden="true">{icon}</span> : null}
+            <div>
+              {eyebrow ? <span className="modal-eyebrow">{eyebrow}</span> : null}
+              <h2 id={titleId}>{title}</h2>
+              {description ? <p id={descriptionId}>{description}</p> : null}
+            </div>
           </div>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Fechar modal">
+          <button
+            type="button"
+            className="modal-close"
+            onClick={onClose}
+            aria-label="Fechar modal"
+            disabled={closeDisabled}
+          >
             <X size={18} />
           </button>
         </header>
