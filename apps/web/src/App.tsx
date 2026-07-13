@@ -10,6 +10,7 @@ const CompaniesPage = lazy(() => import("./pages/CompaniesPage.js").then((module
 const CompanyDetailPage = lazy(() => import("./pages/CompanyDetailPage.js").then((module) => ({ default: module.CompanyDetailPage })));
 const CRMPage = lazy(() => import("./pages/CRMPage.js").then((module) => ({ default: module.CRMPage })));
 const HermesApprovalsPage = lazy(() => import("./pages/HermesApprovalsPage.js").then((module) => ({ default: module.HermesApprovalsPage })));
+const LearningPage = lazy(() => import("./pages/LearningPage.js").then((module) => ({ default: module.LearningPage })));
 const LoginPage = lazy(() => import("./pages/LoginPage.js").then((module) => ({ default: module.LoginPage })));
 const NewSearchPage = lazy(() => import("./pages/NewSearchPage.js").then((module) => ({ default: module.NewSearchPage })));
 const OpportunitiesPage = lazy(() => import("./pages/OpportunitiesPage.js").then((module) => ({ default: module.OpportunitiesPage })));
@@ -110,6 +111,7 @@ export function App() {
               <Route path="companies/:companyId" element={<CompanyDetailPage />} />
               <Route path="crm" element={<CRMPage />} />
               <Route path="approvals" element={<HermesApprovalsPage />} />
+              <Route path="learning" element={<LearningPage />} />
               <Route path="proposals" element={<ProposalsPage />} />
               <Route path="proposals/new" element={<NewProposalPage />} />
               <Route path="proposals/:proposalId" element={<ProposalEditorPage />} />

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Brain,
   Building2,
   Bot,
   Coins,
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
   { to: "/app/crm", label: "CRM", icon: KanbanSquare, end: false },
   { to: "/app/approvals", label: "Hermes", icon: Bot, end: false },
   { to: "/app/proposals", label: "Propostas", icon: FileText, end: false },
+  { to: "/app/learning", label: "Aprendizado", icon: Brain, end: false },
   { to: "/app/settings", label: "Configurações", icon: Settings, end: false }
 ];
 
