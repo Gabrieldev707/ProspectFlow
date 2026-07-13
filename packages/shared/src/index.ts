@@ -5,5 +5,6 @@ export * from "./dto.js";
 export * from "./schemas.js";
 export * from "./scoring/opportunity-scoring.js";
 export * from "./scoring/service-recommendation.js";
+export * from "./insights/outcome-metrics.js";
 export * from "./data-engine/index.js";
 export * from "./hermes.types.js";
