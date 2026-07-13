@@ -20,6 +20,7 @@ import {
 } from "@prospectflow/shared";
 import { SearchStatusBadge } from "../components/badges.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { FilterPanel } from "../components/FilterPanel.js";
 import { Pagination } from "../components/Pagination.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import { api, apiErrorMessage } from "../lib/api.js";
@@ -161,9 +162,15 @@ export function SearchesPage() {
       {actionError ? <div className="alert-error" role="alert">{actionError}</div> : null}
       {actionSuccess ? <div className="alert-success" role="status"><CheckCircle2 size={16} />{actionSuccess}</div> : null}
 
-      <section className="card filter-card" aria-label="Filtros de pesquisas">
-        <div className="card-body">
-          <div className="filter-bar filter-bar-enhanced">
+      <FilterPanel
+        compact
+        title="Encontrar no histórico"
+        description="Busque por contexto ou acompanhe um estado específico da coleta."
+        activeCount={Number(Boolean(search)) + Number(Boolean(status))}
+        resultLabel={`${visibleSearches.length} nesta página`}
+        onClear={clearFilters}
+        primary={
+          <>
             <div className="field grow">
               <label htmlFor="searches-search">Buscar pesquisa</label>
               <div className="input-with-icon">
@@ -195,13 +202,9 @@ export function SearchesPage() {
                 ))}
               </select>
             </div>
-            <button type="button" className="btn" onClick={clearFilters} disabled={!filtersActive}>
-              <RotateCcw size={15} />
-              Limpar
-            </button>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <section className="card searches-card">
         <div className="card-header companies-card-header">
