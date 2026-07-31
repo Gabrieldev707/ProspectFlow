@@ -1,19 +1,12 @@
 import {
-  hermesContactDecisionSchema,
+  isServiceSold,
+  quoteForOutreach,
+  resolveWhatsappTarget,
   type HermesContactDecisionDTO,
-  type HermesOpportunityContextDTO
+  type HermesOpportunityContextDTO,
+  type PricingPolicy,
+  hermesContactDecisionSchema
 } from "@prospectflow/shared";
-
-type PriceRule = { min: number; max: number; assumptions: string[] };
-
-const PRICE_RULES: Record<string, PriceRule> = {
-  LANDING_PAGE: { min: 1800, max: 3500, assumptions: ["Até 7 seções", "Formulário de contato", "Mapa e botão de WhatsApp"] },
-  INSTITUTIONAL_WEBSITE: { min: 3500, max: 7500, assumptions: ["Até 7 páginas", "Formulário de contato", "Mapa, SEO técnico e responsividade"] },
-  WEBSITE_REDESIGN: { min: 2800, max: 6000, assumptions: ["Revisão de até 7 páginas", "Melhorias de conversão", "Preservação do conteúdo válido"] },
-  BOOKING_SYSTEM: { min: 4500, max: 9000, assumptions: ["Agenda online", "Confirmação de solicitação", "Painel administrativo básico"] },
-  CLINIC_SYSTEM: { min: 7500, max: 18000, assumptions: ["Agenda e cadastro de pacientes", "Perfis de acesso", "Escopo sujeito a requisitos regulatórios"] },
-  CRM: { min: 6000, max: 15000, assumptions: ["Funil comercial", "Cadastro de contatos", "Relatórios essenciais"] }
-};
 
 function priorityFor(score: number, confidence: string): HermesContactDecisionDTO["priority"] {
   if (score >= 85 && confidence === "HIGH") return "URGENT";
@@ -22,8 +15,17 @@ function priorityFor(score: number, confidence: string): HermesContactDecisionDT
   return "LOW";
 }
 
+/**
+ * O canal segue o alcance real, não a presença literal do campo `whatsapp`.
+ *
+ * A Receita — hoje a fonte principal de leads — entrega telefone e grava
+ * whatsapp: null sempre. Exigir o campo preenchido fazia TODO lead da Receita
+ * cair em "PHONE": o Hermes mandava ligar para a barbearia em vez de mandar
+ * mensagem. resolveWhatsappTarget() promove celular a alvo de WhatsApp (e só
+ * celular — fixo continua sendo ligação).
+ */
 function channelFor(company: HermesOpportunityContextDTO["company"]): HermesContactDecisionDTO["recommendedChannel"] {
-  if (company.whatsapp) return "WHATSAPP";
+  if (resolveWhatsappTarget(company)) return "WHATSAPP";
   if (company.instagramUrl) return "INSTAGRAM";
   if (company.email) return "EMAIL";
   return "PHONE";
@@ -34,6 +36,12 @@ function serviceLabel(service: string): string {
 }
 
 export class HermesDecisionEngine {
+  /**
+   * Política de preço do operador (custo/hora, ticket mínimo, margem).
+   * Ver pricing-catalog.ts — o default já vem da tabela dele.
+   */
+  constructor(private readonly pricing: Partial<PricingPolicy> = {}) {}
+
   decide(context: HermesOpportunityContextDTO): HermesContactDecisionDTO {
     const hasContact = Boolean(
       context.company.whatsapp || context.company.instagramUrl || context.company.email || context.company.phone
@@ -48,18 +56,25 @@ export class HermesDecisionEngine {
           ? "FOLLOW_UP"
           : "CONTACT";
     const channel = channelFor(context.company);
+    const whatsappTarget = resolveWhatsappTarget(context.company);
     const priority = priorityFor(context.opportunity.score, context.opportunity.confidence);
     const tone: HermesContactDecisionDTO["approach"]["tone"] = priority === "URGENT"
       ? "DIRECT"
       : context.company.rating && context.company.rating >= 4.5
         ? "FRIENDLY"
         : "CONSULTATIVE";
-    const service = context.recommendation.primaryService;
-    const priceRule = PRICE_RULES[service] ?? {
-      min: 3000,
-      max: 8000,
-      assumptions: ["Escopo inicial sujeito a diagnóstico", "Implantação em etapas", "Integrações orçadas separadamente"]
-    };
+    // O motor de recomendação pode sugerir algo que o operador não entrega.
+    // Nesse caso caímos no serviço-âncora que ele vende, em vez de prometer o
+    // que não existe.
+    const recommended = context.recommendation.primaryService;
+    const service = isServiceSold(recommended) ? recommended : "LANDING_PAGE";
+
+    // MOMENTO DA ABORDAGEM: o escopo é DESCONHECIDO — não houve conversa com a
+    // empresa. Não dá para saber se tem conteúdo pronto, se quer animações, se
+    // precisa de integração. Portanto: âncora preliminar, confiança LOW, e a
+    // faixa vem sem os modificadores de escopo. O preço fecha na PROPOSTA,
+    // depois do diagnóstico.
+    const quote = quoteForOutreach(service, this.pricing);
     const mainArgument = context.opportunity.positiveReasons[0]
       ?? context.recommendation.reasons[0]
       ?? `Melhorar a presença digital da ${context.company.name}`;
@@ -72,12 +87,30 @@ export class HermesDecisionEngine {
       priority,
       recommendedAction,
       recommendedChannel: channel,
+      // INFERRED apenas quando escolhemos WhatsApp por dedução (celular sem
+      // confirmação). Nos demais canais existe um endereço real e confirmado.
+      channelConfidence:
+        channel === "WHATSAPP" && whatsappTarget?.confirmed === false
+          ? "INFERRED"
+          : "CONFIRMED",
       recommendedService: service,
       alternativeServices: context.recommendation.alternatives,
       suggestedPriceRange: {
-        ...priceRule,
-        currency: "BRL",
-        confidence: context.opportunity.confidence
+        min: quote.rangeMin,
+        // Projeto sem teto (e-commerce, sistema sob medida) não recebe um
+        // máximo inventado: usamos o piso de entrada como referência e o
+        // gatilho de revisão manual carrega o resto.
+        max: quote.rangeMax ?? quote.rangeMin,
+        assumptions: [
+          `Piso: ${quote.floorExplanation}`,
+          "Faixa preliminar — escopo a confirmar em diagnóstico",
+          ...(quote.requiresManualReview ? quote.manualReviewReasons : []),
+          ...(quote.exclusions.length > 0
+            ? [`Não incluso: ${quote.exclusions.join(", ")}`]
+            : [])
+        ],
+        currency: quote.currency,
+        confidence: quote.confidence
       },
       approach: {
         tone,
@@ -90,6 +123,12 @@ export class HermesDecisionEngine {
       risks: [
         ...context.opportunity.negativeReasons,
         ...(hasContact ? [] : ["Nenhum canal confirmado; pesquisar antes de abordar"]),
+        // Honestidade sobre a inferência: o número é celular, mas ninguém
+        // confirmou que tem WhatsApp. O operador precisa saber disso ANTES de
+        // mandar mensagem — não depois de o número não existir.
+        ...(channel === "WHATSAPP" && whatsappTarget?.confirmed === false
+          ? ["WhatsApp inferido do celular — não confirmado por nenhuma fonte"]
+          : []),
         ...(context.opportunity.confidence === "LOW" ? ["Baixa confiança nos dados disponíveis"] : [])
       ],
       requiresApproval: true
