@@ -13,7 +13,8 @@
     "cnae:search": "tsx --env-file-if-exists=../../.env src/scripts/cnae-search.ts",
     "places:enrich": "tsx --env-file-if-exists=../../.env src/scripts/enrich-places.ts",
     "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts",
-    "fix:unverified": "tsx --env-file-if-exists=../../.env src/scripts/fix-unverified-absence.ts"
+    "fix:unverified": "tsx --env-file-if-exists=../../.env src/scripts/fix-unverified-absence.ts",
+    "receita:razao": "tsx --env-file-if-exists=../../.env src/scripts/fill-razao-social.ts"
   },
   "dependencies": {
     "@prospectflow/ai": "workspace:*",
