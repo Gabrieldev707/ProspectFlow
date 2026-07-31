@@ -23,6 +23,16 @@ export interface PricingPolicy {
   safetyMargin: number;
   /** Desconto automático acima disto exige aprovação humana. */
   maxAutoDiscount: number;
+  /** Percentual pago na aprovacao. Protege contra calote e filtra curioso. */
+  upfrontPercentage: number;
+  /** Maximo de parcelas do saldo. Projeto de 20-30 dias nao comporta 6x. */
+  maxInstallments: number;
+  /** Desconto para pagamento a vista. */
+  cashDiscount: number;
+  /** Manutencao mensal recorrente. E o que vira receita previsivel. */
+  maintenanceMonthly: number;
+  /** Hospedagem mensal. Cobrada junto da manutencao. */
+  hostingMonthly: number;
   /**
    * Qual ponta da faixa de horas alimenta o piso.
    *
@@ -43,6 +53,11 @@ export const DEFAULT_PRICING_POLICY: PricingPolicy = {
   minimumTicket: 700,
   safetyMargin: 0.15,
   maxAutoDiscount: 0.1,
+  upfrontPercentage: 50,
+  maxInstallments: 2,
+  cashDiscount: 0.05,
+  maintenanceMonthly: 250,
+  hostingMonthly: 100,
   hoursBasis: "average"
 };
 

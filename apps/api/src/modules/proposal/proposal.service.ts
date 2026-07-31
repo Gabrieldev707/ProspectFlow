@@ -1,5 +1,6 @@
 import { getPrisma, type Prisma } from "@prospectflow/database";
 import {
+  DEFAULT_PRICING_POLICY,
   OPPORTUNITY_STATUS_LABELS,
   OpportunityStatus,
   quotePrice,
@@ -414,6 +415,7 @@ export class ProposalService {
     //
     // Serviço não vendido ou que exige revisão manual não recebe âncora: nesse
     // caso o zero é a resposta honesta, e o operador precifica.
+    const policy = DEFAULT_PRICING_POLICY;
     const quote = quotePrice(proposal.selectedService);
     const anchor = quote.sold && !quote.requiresManualReview ? quote.suggested : 0;
 
@@ -456,6 +458,35 @@ export class ProposalService {
           estimatedDays: phase.estimatedDays,
           position: index + 1
         }))
+      });
+
+      // Condicoes comerciais vindas da politica de preco.
+      //
+      // Sem elas a proposta terminava no valor total e nada mais: o cliente
+      // lia "R$ 2.800,00" e perguntava no WhatsApp quando fica pronto e como
+      // paga — jogando fora a ancoragem que a proposta deveria ter feito.
+      //
+      // O prazo sai da soma do cronograma que acabou de ser gravado, entao
+      // acompanha o escopo em vez de ser um numero solto.
+      const prazo = suggestion.timeline.reduce(
+        (soma, fase) => soma + (fase.estimatedDays ?? 0),
+        0
+      );
+      const entrada = anchor * (policy.upfrontPercentage / 100);
+      const saldo = anchor - entrada;
+
+      await tx.proposal.update({
+        where: { id: proposal.id },
+        data: {
+          deliveryDays: prazo > 0 ? prazo : null,
+          // Servico sem ancora (revisao manual) nao recebe condicao de
+          // pagamento: parcelar um valor que ainda nao existe seria ficcao.
+          upfrontPercentage: anchor > 0 ? policy.upfrontPercentage : null,
+          installmentCount: anchor > 0 ? policy.maxInstallments : null,
+          installmentValue: anchor > 0 ? saldo / policy.maxInstallments : null,
+          maintenanceValue:
+            anchor > 0 ? policy.maintenanceMonthly + policy.hostingMonthly : null
+        }
       });
 
       await tx.proposalEvent.create({

@@ -1,4 +1,4 @@
-import { type ProposalDTO } from "@prospectflow/shared";
+import { DEFAULT_PRICING_POLICY, type ProposalDTO } from "@prospectflow/shared";
 
 /**
  * Print-optimized (A4) HTML for the proposal preview and PDF.
@@ -106,15 +106,30 @@ export function renderProposalHtml(
 
   const paymentLines: string[] = [];
   if (proposal.upfrontPercentage !== null) {
-    paymentLines.push(`Entrada de ${proposal.upfrontPercentage}% na aprovação`);
+    // O valor em reais evita a conta de cabeca do cliente — quem precisa
+    // calcular a entrada adia a decisao.
+    const entrada = (proposal.total * proposal.upfrontPercentage) / 100;
+    paymentLines.push(
+      `Entrada de ${proposal.upfrontPercentage}% na aprovação: ${brl(entrada)}`
+    );
   }
   if (proposal.installmentCount !== null && proposal.installmentValue !== null) {
     paymentLines.push(
-      `${proposal.installmentCount}x de ${brl(proposal.installmentValue)}`
+      `Saldo em ${proposal.installmentCount}x de ${brl(proposal.installmentValue)}`
     );
   }
+  if (DEFAULT_PRICING_POLICY.cashDiscount > 0 && proposal.total > 0) {
+    const pct = Math.round(DEFAULT_PRICING_POLICY.cashDiscount * 100);
+    const aVista = proposal.total * (1 - DEFAULT_PRICING_POLICY.cashDiscount);
+    paymentLines.push(`À vista: ${brl(aVista)} (${pct}% de desconto)`);
+  }
   if (proposal.maintenanceValue !== null) {
-    paymentLines.push(`Manutenção mensal: ${brl(proposal.maintenanceValue)}`);
+    // O campo guarda manutencao + hospedagem somadas (o banco tem uma coluna
+    // so). O rotulo precisa dizer as duas coisas, senao o cliente entende que
+    // a hospedagem vem de graca e cobra isso depois.
+    paymentLines.push(
+      `Manutenção e hospedagem: ${brl(proposal.maintenanceValue)}/mês (opcional)`
+    );
   }
 
   return `<!DOCTYPE html>

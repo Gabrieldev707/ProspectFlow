@@ -23,3 +23,8 @@ packages/database/prisma/*.db
 # Sem esta linha, um `git add .` tenta versionar 21 GB e inutiliza o repositório.
 apps/worker/receita-data/
 receita-data/
+
+# Saida do graphify: grafo de conhecimento gerado a partir do proprio repo.
+# Regeneravel com `/graphify` e muda a cada commit — versionar so geraria
+# ruido de diff. O cache fica aqui tambem.
+graphify-out/
