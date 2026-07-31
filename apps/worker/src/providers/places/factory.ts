@@ -1,5 +1,6 @@
 import { loadEnv } from "@prospectflow/config";
 import { SEARCH_ERROR_CODES, type PlacesProvider } from "@prospectflow/shared";
+import { ReceitaPlacesProvider } from "../receita/receita-provider.js";
 import { GeoapifyPlacesProvider } from "./geoapify-places-provider.js";
 import { GooglePlacesProvider } from "./google-places-provider.js";
 import { MockPlacesProvider } from "./mock-places-provider.js";
@@ -26,6 +27,15 @@ export function getPlacesProvider(): PlacesProvider {
   if (provider) return provider;
 
   const env = loadEnv();
+
+  // Receita Federal: descoberta a partir do censo oficial já carregado no
+  // Postgres. Não tem chave de API porque não é uma API — é SQL local. Se a
+  // tabela estiver vazia, a busca retorna zero (e o Radar mostra isso), o que
+  // é honesto; nunca inventamos empresa.
+  if (env.PLACES_PROVIDER === "receita") {
+    provider = new ReceitaPlacesProvider();
+    return provider;
+  }
 
   // Geoapify (OSM-based) is the default provider. A missing key only fails
   // here — at collection time — never at process startup, so features that
