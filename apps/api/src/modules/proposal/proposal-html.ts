@@ -58,6 +58,12 @@ export function renderProposalHtml(
   const includedItems = proposal.items.filter((item) => item.included);
   const optionalItems = proposal.items.filter((item) => !item.included);
 
+  // Entregável sem valor próprio faz parte do pacote — escrever "R$ 0,00" na
+  // frente dele passa a impressão de item sem valor, e convida o cliente a
+  // pedir a remoção. "Incluído" diz a mesma coisa sem depreciar o escopo.
+  const money = (value: number | null): string =>
+    value === null || value === 0 ? '<span class="muted">Incluído</span>' : brl(value);
+
   const itemRows = includedItems
     .map(
       (item) => `
@@ -67,8 +73,8 @@ export function renderProposalHtml(
           ${item.description ? `<div class="muted">${esc(item.description)}</div>` : ""}
         </td>
         <td class="num">${item.quantity}</td>
-        <td class="num">${brl(item.unitPrice)}</td>
-        <td class="num">${brl(item.total)}</td>
+        <td class="num">${money(item.unitPrice)}</td>
+        <td class="num">${money(item.total)}</td>
       </tr>`
     )
     .join("");

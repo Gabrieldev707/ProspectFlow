@@ -55,6 +55,7 @@ export class SearchService {
     const dataSourceByProvider = {
       google: "GOOGLE_PLACES",
       geoapify: "GEOAPIFY",
+      receita: "RECEITA_FEDERAL",
       mock: "MOCK"
     } as const;
     const dataSource = dataSourceByProvider[env.PLACES_PROVIDER];

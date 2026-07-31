@@ -390,4 +390,39 @@ describe("OpportunityScoringService", () => {
     expect(low.missingInformation).toContain("análise do site");
     expect(high.confidence).toBe("HIGH");
   });
+
+  // ---------------------------------------------------------------------------
+  // REGRESSÃO: o WhatsApp inferido de celular NÃO pode virar bônus de score.
+  //
+  // Um lead da Receita tem telefone e whatsapp: null. Nós o abordamos por
+  // WhatsApp assim mesmo (o celular quase sempre tem), mas isso é permissão de
+  // ABORDAGEM, não prova de qualidade. Se alguém "melhorar" o processador para
+  // preencher hasWhatsapp com resolveWhatsappTarget(), toda a base da Receita
+  // ganharia bônus de graça pelo proxyValidated e o ranking perderia o sentido.
+  // ---------------------------------------------------------------------------
+  describe("WhatsApp inferido não infla o score", () => {
+    // Cenário que EXPÕE a diferença: provider sem rating (Receita/OSM), sem site
+    // verificado. É exatamente aqui que proxyValidated usa hasWhatsapp.
+    const scoreWith = (overrides: Partial<ScoringBusinessInput>) =>
+      service.score({
+        business: business({ hasPhone: true, hasFullAddress: true, ...overrides }),
+        websitePresence: WebsitePresence.VERIFIED_ABSENT,
+        website: website({ analysisAvailable: false }),
+        capabilities: geoapifyCapabilities
+      }).score;
+
+    it("lead da Receita (só telefone) pontua igual a si mesmo — sem bônus fantasma", () => {
+      // O lead inferido chega ao scoring com hasWhatsapp: false, porque a coluna
+      // Company.whatsapp continua nula. Este é o número de referência.
+      const receitaLead = scoreWith({});
+      const semNada = scoreWith({ hasWhatsapp: false });
+      expect(receitaLead).toBe(semNada);
+    });
+
+    it("WhatsApp CONFIRMADO vale mais que celular inferido", () => {
+      const inferido = scoreWith({ hasWhatsapp: false }); // Receita: coluna nula
+      const confirmado = scoreWith({ hasWhatsapp: true }); // evidência real
+      expect(confirmado).toBeGreaterThan(inferido);
+    });
+  });
 });

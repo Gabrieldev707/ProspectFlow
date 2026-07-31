@@ -101,6 +101,19 @@ export async function processWebsiteAnalysis(
                 : match.status === "REJECTED"
                   ? EvidenceStatus.REJECTED
                   : EvidenceStatus.CANDIDATE;
+            const isInstagram = match.kind === "INSTAGRAM";
+            // Um perfil de rede social é evidência de canal de contato, nunca
+            // do site institucional. Confiança máxima é MEDIUM: veio do índice
+            // do Google, não do site da própria empresa.
+            const confidence = isInstagram
+              ? match.status === "ACCEPTED"
+                ? ConfidenceLevel.MEDIUM
+                : ConfidenceLevel.LOW
+              : match.status === "ACCEPTED"
+                ? ConfidenceLevel.HIGH
+                : match.status === "REVIEW_REQUIRED"
+                  ? ConfidenceLevel.MEDIUM
+                  : ConfidenceLevel.LOW;
             await evidenceEngine.registerEvidence({
               organizationId,
               companyId,
@@ -108,18 +121,13 @@ export async function processWebsiteAnalysis(
               runId: runToken,
               initialStatus,
               candidate: {
-                field: EvidenceField.WEBSITE,
+                field: isInstagram ? EvidenceField.INSTAGRAM : EvidenceField.WEBSITE,
                 value: match.candidateUrl,
-                normalizedValue: match.normalizedDomain,
+                normalizedValue: isInstagram ? "" : match.normalizedDomain,
                 source: EvidenceSource.SERPER,
                 sourceUrl: match.candidateUrl,
                 extractionMethod: ExtractionMethod.SEARCH_RESULT,
-                confidence:
-                  match.status === "ACCEPTED"
-                    ? ConfidenceLevel.HIGH
-                    : match.status === "REVIEW_REQUIRED"
-                      ? ConfidenceLevel.MEDIUM
-                      : ConfidenceLevel.LOW,
+                confidence,
                 matchScore: match.matchScore
               }
             });

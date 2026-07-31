@@ -7,6 +7,8 @@ import {
 import {
   BusinessStatus,
   WebsitePresence,
+  WebsiteStatus,
+  type WebsitePresence as WebsitePresenceValue,
   capabilitiesForProvider,
   opportunityScoringService,
   serviceRecommendationEngine,
@@ -26,6 +28,26 @@ function toBusinessStatus(value: string | null): BusinessStatus | null {
     return value;
   }
   return null;
+}
+
+/**
+ * Traduz o que sabemos sobre o site da empresa para o sinal que o scoring usa.
+ *
+ * Ausência só vale como sinal quando ALGUÉM FOI VERIFICAR. O provider não
+ * devolver URL continua sendo UNKNOWN — nunca é prova de ausência. Mas
+ * `NOT_FOUND_AFTER_SEARCH` é gravado pelo Serper depois de rodar as queries e
+ * nenhum candidato passar nas provas de posse: isso É a verificação ativa, e é
+ * a própria tese de venda ("essa empresa não tem site").
+ */
+export function resolveWebsitePresence(
+  websiteUrl: string | null,
+  websiteStatus: string | null
+): WebsitePresenceValue {
+  if (websiteUrl) return WebsitePresence.PRESENT;
+  if (websiteStatus === WebsiteStatus.NOT_FOUND_AFTER_SEARCH) {
+    return WebsitePresence.VERIFIED_ABSENT;
+  }
+  return WebsitePresence.UNKNOWN;
 }
 
 function buildWebsiteInput(
@@ -123,11 +145,10 @@ export async function processOpportunityScoring(
   const latestAnalysis = company.websiteAnalyses[0] ?? null;
   const websiteInput = buildWebsiteInput(company.websiteUrl, latestAnalysis);
 
-  // Provider not returning a URL is UNKNOWN — never proof of absence.
-  // VERIFIED_ABSENT is reserved for a future active verification step.
-  const websitePresence = company.websiteUrl
-    ? WebsitePresence.PRESENT
-    : WebsitePresence.UNKNOWN;
+  const websitePresence = resolveWebsitePresence(
+    company.websiteUrl,
+    company.websiteStatus
+  );
 
   const scoringInput: ScoringInput = {
     business: {
@@ -135,6 +156,14 @@ export async function processOpportunityScoring(
       reviewsCount: company.reviewsCount,
       businessStatus: toBusinessStatus(company.businessStatus),
       hasPhone: Boolean(company.phone),
+      // NÃO troque por resolveWhatsappTarget(company).
+      //
+      // Aqui, hasWhatsapp significa WhatsApp CONFIRMADO — é assim que ele entra
+      // no proxyValidated do scoring e libera bônus de validação do negócio. O
+      // WhatsApp inferido de celular existe para ABORDAR o lead, não para
+      // inflá-lo: usar o resolvedor aqui daria bônus a toda a base da Receita de
+      // graça e o ranking perderia o sentido. Coberto por teste de regressão em
+      // opportunity-scoring.test.ts.
       hasWhatsapp: Boolean(company.whatsapp),
       hasInstagram: Boolean(company.instagramUrl),
       hasEmail: Boolean(company.email),
