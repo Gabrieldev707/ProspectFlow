@@ -40,6 +40,7 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
   const [message, setMessage] = useState(approval?.decision.messageDraft ?? "");
   const [rejectionReason, setRejectionReason] = useState(REJECTION_REASONS[0]);
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [blockedHref, setBlockedHref] = useState<string | null>(null);
   const approveAction = useApproveAction();
   const rejectAction = useRejectAction();
 
@@ -47,36 +48,57 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
     setMessage(approval?.decision.messageDraft ?? "");
     setRejectionReason(REJECTION_REASONS[0]);
     setFeedback(null);
+    setBlockedHref(null);
   }, [approval?.id, approval?.decision.messageDraft]);
 
   const approveAndOpen = async () => {
     if (!approval || !message.trim()) return;
+    const text = message.trim();
     setFeedback(null);
-    try {
-      await approveAction.mutateAsync({
-        approvalId: approval.id,
-        input: { editedMessage: message.trim() }
-      });
+    setBlockedHref(null);
 
-      try {
-        await navigator.clipboard.writeText(message.trim());
-      } catch {
-        // Clipboard may be unavailable; approval and channel opening still proceed.
-      }
-      const href = hermesContactHref(approval, message.trim());
-      if (!href) {
-        setFeedback("Ação aprovada, mas o canal não possui um endereço confirmado.");
-        return;
-      }
-      const link = document.createElement("a");
-      link.href = href;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      link.click();
-      onClose();
+    const href = hermesContactHref(approval, text);
+    // tel: e mailto: entregam para o app nativo e não passam pelo bloqueador de
+    // pop-up; só WhatsApp e Instagram precisam de uma aba.
+    const needsTab = href !== null && /^https?:/i.test(href);
+
+    // A aba tem de ser aberta AGORA, ainda dentro do gesto do clique. Depois do
+    // await a ativação transitória já expirou (5s no Chrome) e o navegador
+    // bloqueia a aba em silêncio: a aprovação passava e o WhatsApp nunca abria.
+    const tab = needsTab ? window.open("", "_blank") : null;
+    if (tab) tab.opener = null;
+
+    try {
+      await approveAction.mutateAsync({ approvalId: approval.id, input: { editedMessage: text } });
     } catch (error) {
+      tab?.close();
       setFeedback(apiErrorMessage(error));
+      return;
     }
+
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Clipboard may be unavailable; approval and channel opening still proceed.
+    }
+
+    if (!href) {
+      tab?.close();
+      setFeedback("Ação aprovada, mas o canal não possui um endereço confirmado.");
+      return;
+    }
+
+    // Pop-up bloqueado: a aprovação JÁ foi registrada, então nunca feche o
+    // drawer calado — ofereça o link para o usuário abrir com um clique real.
+    if (needsTab && !tab) {
+      setBlockedHref(href);
+      setFeedback("Ação aprovada. O navegador bloqueou a aba automática — use o link abaixo.");
+      return;
+    }
+
+    if (tab) tab.location.replace(href);
+    else window.location.href = href;
+    onClose();
   };
 
   const reject = async () => {
@@ -94,7 +116,13 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
   };
 
   const price = approval?.decision.suggestedPriceRange;
-  const channel = approval ? CHANNEL_LABELS[approval.decision.recommendedChannel] : "canal";
+  // Canal inferido carrega o "?" em TODA parte onde o canal aparece — inclusive
+  // no botão de aprovar. O operador não pode descobrir que o número era um palpite
+  // depois de apertar o botão.
+  const inferred = approval?.decision.channelConfidence === "INFERRED";
+  const channel = approval
+    ? `${CHANNEL_LABELS[approval.decision.recommendedChannel]}${inferred ? " ?" : ""}`
+    : "canal";
   const busy = approveAction.isPending || rejectAction.isPending;
 
   return (
@@ -120,6 +148,20 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
               {approval.decision.priority}
             </span>
           </section>
+
+          {inferred ? (
+            <section className="hermes-inferred-banner" role="note">
+              <AlertCircle size={17} />
+              <div>
+                <strong>Canal de confiança menor</strong>
+                <p>
+                  Este número é um celular, mas nenhuma fonte confirmou que ele tem
+                  WhatsApp. Ele não recebeu bônus de score e, como toda ação do Hermes,
+                  só sai com a sua aprovação.
+                </p>
+              </div>
+            </section>
+          ) : null}
 
           <div className="hermes-decision-facts">
             <div><span>Canal sugerido</span><strong><MessageCircle size={15} /> {channel}</strong></div>
@@ -168,11 +210,30 @@ export function HermesApprovalDrawer({ approval, onClose }: HermesApprovalDrawer
 
           {feedback ? <div className="alert-error hermes-feedback" role="alert">{feedback}</div> : null}
 
+          {blockedHref ? (
+            <a
+              className="btn btn-primary hermes-blocked-link"
+              href={blockedHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={onClose}
+            >
+              Abrir {channel} <ExternalLink size={15} />
+            </a>
+          ) : null}
+
           <div className="hermes-approval-actions">
             <button
               type="button"
               className="btn btn-primary btn-lg hermes-approve-button"
-              disabled={!message.trim() || approveAction.isPending || rejectAction.isPending}
+              // blockedHref só existe depois de a aprovação ter sido gravada:
+              // reaprovar aqui mandaria a mesma ação duas vezes para a API.
+              disabled={
+                !message.trim() ||
+                blockedHref !== null ||
+                approveAction.isPending ||
+                rejectAction.isPending
+              }
               onClick={() => void approveAndOpen()}
             >
               {approveAction.isPending ? <span className="spinner spinner-sm spinner-light" /> : <CheckCircle2 size={17} />}

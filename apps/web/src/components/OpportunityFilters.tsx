@@ -27,6 +27,7 @@ export interface OpportunityFilterValues {
   hasPhone: string;
   hasWhatsapp: string;
   hasInstagram: string;
+  hasEmail: string;
   favorite: string;
   minReviews: string;
   lastActivityFrom: string;
@@ -66,6 +67,7 @@ const ADVANCED_FILTER_KEYS = [
   "hasPhone",
   "hasWhatsapp",
   "hasInstagram",
+  "hasEmail",
   "favorite",
   "minReviews",
   "lastActivityFrom",
@@ -169,7 +171,14 @@ export function OpportunityFilters({
             <div className="system-filter-group-fields">
               <div className="field"><label htmlFor="opportunity-website">Possui site</label><select id="opportunity-website" className="select" value={values.hasWebsite} onChange={(event) => onChange("hasWebsite", event.target.value)}>{BOOLEAN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
               <div className="field"><label htmlFor="opportunity-health">Saúde do site</label><select id="opportunity-health" className="select" value={values.websiteHealth} onChange={(event) => onChange("websiteHealth", event.target.value)}><option value="">Indiferente</option><option value="weak">Site fraco</option><option value="down">Fora do ar</option></select></div>
-              {(["hasPhone", "hasWhatsapp", "hasInstagram"] as const).map((key) => <div className="field" key={key}><label htmlFor={`opportunity-${key}`}>{key === "hasPhone" ? "Telefone" : key === "hasWhatsapp" ? "WhatsApp" : "Instagram"}</label><select id={`opportunity-${key}`} className="select" value={values[key]} onChange={(event) => onChange(key, event.target.value)}>{BOOLEAN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>)}
+              {(
+                [
+                  ["hasPhone", "Telefone"],
+                  ["hasWhatsapp", "WhatsApp"],
+                  ["hasInstagram", "Instagram"],
+                  ["hasEmail", "E-mail"]
+                ] as const
+              ).map(([key, label]) => <div className="field" key={key}><label htmlFor={`opportunity-${key}`}>{label}</label><select id={`opportunity-${key}`} className="select" value={values[key]} onChange={(event) => onChange(key, event.target.value)}>{BOOLEAN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>)}
             </div>
           </fieldset>
 

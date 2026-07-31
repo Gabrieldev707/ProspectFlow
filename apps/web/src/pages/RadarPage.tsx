@@ -4,6 +4,7 @@ import {
   Building2,
   CheckCircle2,
   Globe,
+  Map,
   MapPin,
   Phone,
   Radar,
@@ -81,6 +82,48 @@ function categoryScore(
   );
 }
 
+/**
+ * Um lead só serve para abordagem se der para falar com ele. Website UNKNOWN
+ * nunca vira "lacuna digital": ausência não confirmada não é prova de falha.
+ */
+type LeadTier = "GAP" | "VERIFIED" | "UNVERIFIED" | "NO_CONTACT";
+
+function hasContact(company: CompanyDTO): boolean {
+  return Boolean(company.phone || company.whatsapp || company.email || company.instagramUrl);
+}
+
+function leadTier(company: CompanyDTO): LeadTier {
+  if (!hasContact(company)) return "NO_CONTACT";
+  if (company.websiteStatus === "NOT_FOUND_AFTER_SEARCH") return "GAP";
+  if (company.websiteStatus === "FOUND") return "VERIFIED";
+  return "UNVERIFIED";
+}
+
+const WEBSITE_VERACITY: Record<string, { label: string; tone: string }> = {
+  FOUND: { label: "Site verificado", tone: "is-verified" },
+  NOT_FOUND_AFTER_SEARCH: { label: "Sem site (confirmado)", tone: "is-gap" },
+  INACCESSIBLE: { label: "Site fora do ar", tone: "is-broken" },
+  JS_RENDER_REQUIRED: { label: "Site exige JS", tone: "is-broken" },
+  UNKNOWN: { label: "Site não verificado", tone: "is-unknown" }
+};
+
+type LeadFilter = "all" | "actionable" | "gap" | "verified";
+
+const LEAD_FILTERS: { id: LeadFilter; label: string; hint: string }[] = [
+  { id: "all", label: "Todas", hint: "Tudo que o worker trouxe" },
+  { id: "actionable", label: "Abordáveis", hint: "Tem telefone, WhatsApp, e-mail ou Instagram" },
+  { id: "gap", label: "Alvo: sem site", hint: "Contato + ausência de site confirmada" },
+  { id: "verified", label: "Site verificado", hint: "Contato + site confirmado de verdade" }
+];
+
+function matchesLeadFilter(company: CompanyDTO, filter: LeadFilter): boolean {
+  const tier = leadTier(company);
+  if (filter === "all") return true;
+  if (filter === "actionable") return tier !== "NO_CONTACT";
+  if (filter === "gap") return tier === "GAP";
+  return tier === "VERIFIED";
+}
+
 export function RadarPage() {
   const [preferences] = useState(loadProspectingPreferences);
   const [country, setCountry] = useState(preferences.country);
@@ -98,6 +141,7 @@ export function RadarPage() {
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
   const [selectedCompany, setSelectedCompany] = useState<CompanyDTO | null>(null);
   const [batchEnriching, setBatchEnriching] = useState(false);
+  const [leadFilter, setLeadFilter] = useState<LeadFilter>("all");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeScanPhase, setActiveScanPhase] = useState<1 | 2 | null>(null);
   const [cleanupOpen, setCleanupOpen] = useState(false);
@@ -133,6 +177,23 @@ export function RadarPage() {
     scanPending || opportunities.length < (radarQuery?.categories.length ?? 0)
   );
   const selectedWinners = winnerCategories(opportunities, selectedOpportunityIds);
+  const radarCompanyItems = useMemo(
+    () => radarCompaniesQuery.data?.items ?? [],
+    [radarCompaniesQuery.data]
+  );
+  const leadCounts = useMemo(
+    () => ({
+      all: radarCompanyItems.length,
+      actionable: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "actionable")).length,
+      gap: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "gap")).length,
+      verified: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "verified")).length
+    }),
+    [radarCompanyItems]
+  );
+  const visibleCompanies = useMemo(
+    () => radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, leadFilter)),
+    [radarCompanyItems, leadFilter]
+  );
   const scanError = scanFailed
     ? radarJob.errorMessage ?? "O worker não conseguiu concluir esta varredura."
     : radarJobQuery.isError
@@ -412,21 +473,73 @@ export function RadarPage() {
           ) : (radarCompaniesQuery.data?.items.length ?? 0) === 0 ? (
             <EmptyState title={deepProcessing ? "Worker preparando os leads" : "Nenhuma empresa encontrada nesta execução"} description={deepProcessing ? "As empresas aparecerão automaticamente assim que a pesquisa profunda for persistida." : "Tente outra categoria ou aumente o raio da busca."} />
           ) : (
-            <div className="radar-company-list">
-              {radarCompaniesQuery.data?.items.map(({ company, radarCategory }) => {
-                const opportunity = categoryScore(radarCategory, opportunities);
-                return (
-                  <article key={company.id} className="radar-company-row">
-                    <label className="radar-company-check"><input type="checkbox" checked={selectedCompanyIds.has(company.id)} onChange={() => toggleCompany(company.id)} /><span className="sr-only">Selecionar {company.name}</span></label>
-                    <span className="radar-company-avatar">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
-                    <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
-                    <div className="radar-company-contacts"><span className={company.phone || company.whatsapp ? "is-confirmed" : ""}><Phone size={14} /> {company.phone || company.whatsapp || "Contato UNKNOWN"}</span><span className={company.websiteUrl ? "is-confirmed" : ""}><Globe size={14} /> {company.websiteUrl ? "Website encontrado" : "Website UNKNOWN"}</span></div>
-                    <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
-                    <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
-                  </article>
-                );
-              })}
-            </div>
+            <>
+              <div className="radar-lead-filters" role="group" aria-label="Filtrar qualidade dos leads">
+                {LEAD_FILTERS.map(({ id, label, hint }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={hint}
+                    aria-pressed={leadFilter === id}
+                    className={leadFilter === id ? "is-active" : ""}
+                    onClick={() => setLeadFilter(id)}
+                  >
+                    {label} <span className="radar-lead-count">{leadCounts[id]}</span>
+                  </button>
+                ))}
+                <p className="radar-lead-hint">
+                  {leadFilter === "gap"
+                    ? "Contato confirmado e ausência de site comprovada — o alvo ideal para vender presença digital."
+                    : leadFilter === "verified"
+                      ? "Site confirmado de verdade: abordagem de redesign, SEO ou automação."
+                      : leadFilter === "actionable"
+                        ? "Dá para falar com a empresa hoje. Website ainda pode estar não verificado."
+                        : "UNKNOWN não é lacuna: só contamos como \"sem site\" quando a ausência foi confirmada."}
+                </p>
+              </div>
+
+              {visibleCompanies.length === 0 ? (
+                <EmptyState
+                  title="Nenhuma empresa neste filtro"
+                  description="Os dados coletados não atingem este nível de qualidade. Tente 'Todas' para ver o que veio da varredura."
+                  action={<button type="button" className="btn btn-sm" onClick={() => setLeadFilter("all")}>Ver todas</button>}
+                />
+              ) : (
+                <div className="radar-company-list">
+                  {visibleCompanies.map(({ company, radarCategory }) => {
+                    const opportunity = categoryScore(radarCategory, opportunities);
+                    const veracity = WEBSITE_VERACITY[company.websiteStatus] ?? WEBSITE_VERACITY.UNKNOWN!;
+                    const contact = company.phone || company.whatsapp || company.email || company.instagramUrl;
+                    return (
+                      <article key={company.id} className={`radar-company-row tier-${leadTier(company).toLowerCase()}`}>
+                        <label className="radar-company-check"><input type="checkbox" checked={selectedCompanyIds.has(company.id)} onChange={() => toggleCompany(company.id)} /><span className="sr-only">Selecionar {company.name}</span></label>
+                        <span className="radar-company-avatar">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
+                        <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
+                        <div className="radar-company-contacts">
+                          <span className={contact ? "is-confirmed" : ""}><Phone size={14} /> {contact ?? "Sem contato"}</span>
+                          <span className={`radar-veracity ${veracity.tone}`}><Globe size={14} /> {veracity.label}</span>
+                        </div>
+                        <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
+                        <div className="radar-company-actions">
+                          {company.googleMapsUrl ? (
+                            <a
+                              className="radar-maps-button"
+                              href={company.googleMapsUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              title="Conferir contatos e site no Google Maps"
+                            >
+                              <Map size={15} /> Google Maps
+                            </a>
+                          ) : null}
+                          <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
       ) : null}
