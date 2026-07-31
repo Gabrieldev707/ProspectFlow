@@ -274,15 +274,79 @@ const TEMPLATES: Record<RecommendedService, ScopeTemplate> = {
   }
 };
 
+/**
+ * Entregáveis que só fazem sentido para um segmento.
+ *
+ * O template por serviço é o mesmo para todo mundo — e é isso que faz a
+ * proposta parecer formulário preenchido. "Página sobre, página de serviços,
+ * galeria" descreve tanto uma pousada quanto um escritório de advocacia, e
+ * quem recebe percebe que não foi escrito para ele.
+ *
+ * O que muda a conversa é o item que o dono reconhece como problema DELE: a
+ * pousada quer reserva direta para fugir dos 15-20% de comissão da plataforma;
+ * a clínica quer parar de responder "vocês atendem meu convênio?" no WhatsApp;
+ * o restaurante quer o cardápio atualizável sem depender de ninguém.
+ *
+ * A chave é o rótulo de CNAE que a Receita já devolve (`company.category`), e
+ * a comparação ignora acento e caixa porque esse rótulo vem de fonte externa.
+ */
+const NICHE_EXTRAS: Record<string, ScopeTemplate["items"]> = {
+  "hotel e pousada": [
+    service("Galeria de acomodações", "Fotos e descrição por tipo de quarto"),
+    service("Reserva direta por WhatsApp", "Pedido de reserva sem intermediário e sem comissão"),
+    service("Página de localização", "Como chegar, mapa e o que fazer na região"),
+    optional("Motor de reservas com pagamento", "Reserva confirmada online — exige levantamento à parte")
+  ],
+  "restaurante e alimentação": [
+    service("Cardápio digital", "Atualizável sem depender de terceiros"),
+    service("Horários e formas de pagamento", "Informação que hoje é respondida uma a uma no WhatsApp"),
+    service("Pedido por WhatsApp", "Link direto com o item escolhido"),
+    optional("Reserva de mesa", "Formulário com confirmação por WhatsApp")
+  ],
+  odontologia: [
+    service("Página por especialidade", "Implante, ortodontia, clareamento — o que a clínica realmente faz"),
+    service("Corpo clínico", "Profissionais, formação e registro no CRO"),
+    service("Convênios atendidos", "Corta a pergunta mais repetida no atendimento"),
+    optional("Agendamento online", "Integração com a agenda da clínica")
+  ],
+  "clínica médica": [
+    service("Página por especialidade", "Serviços e procedimentos oferecidos"),
+    service("Corpo clínico", "Profissionais, formação e registro no conselho"),
+    service("Convênios atendidos", "Corta a pergunta mais repetida no atendimento"),
+    optional("Agendamento online", "Integração com a agenda da clínica")
+  ],
+  advocacia: [
+    service("Áreas de atuação", "Especialidades do escritório"),
+    service("Perfil dos sócios", "Formação, OAB e trajetória — advocacia vende autoridade"),
+    service("Conteúdo para autoridade", "Estrutura pronta para artigos e publicações"),
+    optional("Área do cliente", "Acompanhamento processual — exige levantamento à parte")
+  ],
+  "estética e cuidados com a beleza": [
+    service("Catálogo de procedimentos", "Cada tratamento com descrição e indicação"),
+    service("Antes e depois", "Galeria de resultados com consentimento"),
+    service("Agendamento por WhatsApp", "Link direto por procedimento")
+  ]
+};
+
+function normalizeNiche(value: string): string {
+  return value.trim().toLocaleLowerCase("pt-BR");
+}
+
 export function getScopeSuggestion(
-  selectedService: RecommendedService
+  selectedService: RecommendedService,
+  niche?: string | null
 ): ScopeSuggestionDTO {
   const template = TEMPLATES[selectedService];
+  const extras = niche ? (NICHE_EXTRAS[normalizeNiche(niche)] ?? []) : [];
+
+  // Extras entram DEPOIS do escopo base: o pacote padrão continua sendo o
+  // pacote padrão, e o específico do segmento aparece como acréscimo visível.
+  // Nicho desconhecido não inventa item — devolve o template como está.
   return {
     service: selectedService,
     preliminary: template.preliminary,
     warning: template.preliminary ? PRELIMINARY_SCOPE_WARNING : null,
-    items: template.items,
+    items: [...template.items, ...extras],
     timeline: template.timeline
   };
 }

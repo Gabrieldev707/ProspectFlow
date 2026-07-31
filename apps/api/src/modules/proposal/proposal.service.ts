@@ -391,8 +391,14 @@ export class ProposalService {
     apply: boolean
   ): Promise<ScopeSuggestionDTO> {
     const proposal = await this.findOwned(organizationId, proposalId);
+    // O segmento vem do CNAE oficial da Receita, nao de palpite sobre o nome.
+    const company = await this.prisma.company.findFirst({
+      where: { id: proposal.companyId, organizationId },
+      select: { category: true }
+    });
     const suggestion = getScopeSuggestion(
-      proposal.selectedService as RecommendedService
+      proposal.selectedService as RecommendedService,
+      company?.category ?? null
     );
 
     if (!apply) {
