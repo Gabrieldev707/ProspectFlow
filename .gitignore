@@ -17,3 +17,9 @@ packages/database/prisma/*.db
 .inspect-*.ts
 .radar-*.ts
 .radar-*.mjs
+
+# Dados abertos do CNPJ baixados da Receita (~21 GB de CSV e ZIP).
+# São INSUMO, não código: baixáveis de novo com `pnpm receita:load`.
+# Sem esta linha, um `git add .` tenta versionar 21 GB e inutiliza o repositório.
+apps/worker/receita-data/
+receita-data/

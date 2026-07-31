@@ -1,0 +1,52 @@
+# Dependências instaladas no host (Windows) nunca podem entrar na imagem:
+# o `pnpm install` roda dentro do container e cria os symlinks corretos para
+# Linux. Copiar `node_modules` por cima sobrescreve esses symlinks com binários
+# e links do Windows, e o build quebra com MODULE_NOT_FOUND.
+node_modules
+**/node_modules
+
+# Artefatos de build — são gerados dentro da imagem.
+dist
+**/dist
+build
+**/build
+.vite
+**/.vite
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# Cliente Prisma gerado no host (binários de plataforma errada).
+packages/database/generated
+**/.prisma
+
+# Segredos e configuração local.
+.env
+.env.*
+!.env.example
+
+# Git e metadados.
+.git
+.gitignore
+.github
+
+# Editor e SO.
+.vscode
+.idea
+.DS_Store
+Thumbs.db
+
+# Testes e cobertura.
+coverage
+**/coverage
+
+# Logs e temporários.
+*.log
+npm-debug.log*
+pnpm-debug.log*
+tmp
+.cache
+
+# Documentação (não afeta o runtime da imagem).
+docs
+*.md
+!README.md
