@@ -10,3 +10,4 @@ export * from "./hermes/ollama-provider.js";
 export * from "./hermes/draft-gateway.js";
 export * from "./hermes/draft-factory.js";
 export * from "./hermes/evaluation.js";
+export * from "./pricing/scope-classifier.js";

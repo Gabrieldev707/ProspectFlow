@@ -23,6 +23,7 @@ import { dataRoutes } from "./modules/data/data.routes.js";
 import { insightsRoutes } from "./modules/insights/insights.routes.js";
 import { hermesRoutes } from "./modules/hermes/hermes.routes.js";
 import { opportunityRoutes } from "./modules/opportunity/opportunity.routes.js";
+import { quoteRoutes } from "./modules/quote/quote.routes.js";
 import { proposalRoutes } from "./modules/proposal/proposal.routes.js";
 import { searchRoutes } from "./modules/search/search.routes.js";
 import { settingsRoutes } from "./modules/settings/settings.routes.js";
@@ -171,6 +172,7 @@ export async function buildApp(env: Env = loadEnv()): Promise<FastifyInstance> {
   await app.register(creditsRoutes, { prefix: `${API_PREFIX}/credits` });
   await app.register(insightsRoutes, { prefix: `${API_PREFIX}/insights` });
   await app.register(proposalRoutes, { prefix: `${API_PREFIX}/proposals` });
+  await app.register(quoteRoutes, { prefix: `${API_PREFIX}/quote` });
   await app.register(settingsRoutes, { prefix: `${API_PREFIX}/settings` });
   await app.register(dataRoutes, { prefix: `${API_PREFIX}/data` });
   await app.register(hermesRoutes, { prefix: `${API_PREFIX}/hermes` });
