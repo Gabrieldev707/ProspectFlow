@@ -29,23 +29,23 @@ describe("teto diario global do Serper", () => {
     const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 6);
 
     // 6 creditos, 2 por empresa => 3 empresas passam.
-    expect(await guard.reserve("empresa-1", 2)).toBe(true);
-    expect(await guard.reserve("empresa-2", 2)).toBe(true);
-    expect(await guard.reserve("empresa-3", 2)).toBe(true);
-    expect(await guard.reserve("empresa-4", 2)).toBe(false);
+    expect((await guard.reserve("empresa-1", 2)).allowed).toBe(true);
+    expect((await guard.reserve("empresa-2", 2)).allowed).toBe(true);
+    expect((await guard.reserve("empresa-3", 2)).allowed).toBe(true);
+    expect(await guard.reserve("empresa-4", 2)).toEqual({ allowed: false, reason: "DAILY_LIMIT_REACHED" });
   });
 
   it("limite 0 mantem o comportamento anterior — sem teto", async () => {
     const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 0);
     for (let i = 0; i < 50; i++) {
-      expect(await guard.reserve(`empresa-${i}`, 2)).toBe(true);
+      expect((await guard.reserve(`empresa-${i}`, 2)).allowed).toBe(true);
     }
   });
 
   it("empresa ja consultada hoje nao consome credito de novo", async () => {
     const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 100);
-    expect(await guard.reserve("mesma-empresa", 2)).toBe(true);
-    expect(await guard.reserve("mesma-empresa", 2)).toBe(false);
+    expect((await guard.reserve("mesma-empresa", 2)).allowed).toBe(true);
+    expect(await guard.reserve("mesma-empresa", 2)).toEqual({ allowed: false, reason: "COMPANY_ALREADY_SPENT" });
   });
 
   it("informa quanto ja foi gasto hoje", async () => {
@@ -54,5 +54,37 @@ describe("teto diario global do Serper", () => {
     await guard.reserve("empresa-1", 2);
     await guard.reserve("empresa-2", 2);
     expect(await guard.usedToday()).toBe(4);
+  });
+});
+
+/**
+ * Regressao do bug que este guard causou ao ser adicionado.
+ *
+ * O guard antigo era so por empresa, entao a unica recusa possivel significava
+ * "ja pesquisei esta empresa" — e o chamador, corretamente, marcava a ausencia
+ * de site como verificada. Ao introduzir o teto global, a MESMA recusa passou a
+ * significar tambem "o orcamento acabou e ninguem pesquisou", e o chamador
+ * seguiu marcando como verificada.
+ *
+ * Resultado medido em producao: 75 empresas marcadas "sem site confirmado" sem
+ * uma unica consulta ao Serper — exatamente a afirmacao falsa que o produto
+ * inteiro existe para evitar.
+ */
+describe("motivo da recusa distingue os dois casos", () => {
+  it("orcamento esgotado nao pode ser confundido com empresa ja pesquisada", async () => {
+    const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 2);
+
+    const primeira = await guard.reserve("empresa-a", 2);
+    expect(primeira).toEqual({ allowed: true, reason: "OK" });
+
+    // Empresa NOVA, recusada por falta de orcamento: nada foi verificado.
+    const semOrcamento = await guard.reserve("empresa-b", 2);
+    expect(semOrcamento.reason).toBe("DAILY_LIMIT_REACHED");
+
+    // Empresa JA pesquisada: a verificacao existe, so nao se repete.
+    const repetida = await guard.reserve("empresa-a", 2);
+    expect(repetida.reason).toBe("COMPANY_ALREADY_SPENT");
+
+    expect(semOrcamento.reason).not.toBe(repetida.reason);
   });
 });

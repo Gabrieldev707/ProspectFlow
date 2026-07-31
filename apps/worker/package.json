@@ -12,7 +12,8 @@
     "receita:load": "tsx --env-file-if-exists=../../.env src/scripts/load-receita.ts",
     "cnae:search": "tsx --env-file-if-exists=../../.env src/scripts/cnae-search.ts",
     "places:enrich": "tsx --env-file-if-exists=../../.env src/scripts/enrich-places.ts",
-    "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts"
+    "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts",
+    "fix:unverified": "tsx --env-file-if-exists=../../.env src/scripts/fix-unverified-absence.ts"
   },
   "dependencies": {
     "@prospectflow/ai": "workspace:*",

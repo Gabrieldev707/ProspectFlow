@@ -82,7 +82,8 @@ export async function processWebsiteAnalysis(
           86_400,
           env.SERPER_DAILY_LIMIT
         );
-        if (await budget.reserve(company.id, 2)) {
+        const decision = await budget.reserve(company.id, 2);
+        if (decision.allowed) {
           fallbackPerformed = true;
           const provider = new SerperSearchProvider({
             apiKey: env.SERPER_API_KEY,
@@ -151,9 +152,20 @@ export async function processWebsiteAnalysis(
             });
             return;
           }
-        } else {
+        } else if (decision.reason === "COMPANY_ALREADY_SPENT") {
+          // Esta empresa já foi pesquisada: a ausência continua verificada, só
+          // não vale gastar de novo.
           fallbackPerformed = true;
-          logger.info({ companyId }, "website: Serper budget already consumed");
+          logger.info({ companyId }, "website: Serper já consultado para esta empresa");
+        } else {
+          // Orçamento do dia acabou e NINGUÉM pesquisou esta empresa. Marcar
+          // "sem site" aqui seria afirmar uma ausência que não foi verificada —
+          // o pior argumento de venda possível. Fica UNKNOWN e volta amanhã.
+          fallbackPerformed = false;
+          logger.warn(
+            { companyId },
+            "website: orçamento diário do Serper esgotado — status permanece UNKNOWN"
+          );
         }
       } catch (error) {
         logger.warn(
