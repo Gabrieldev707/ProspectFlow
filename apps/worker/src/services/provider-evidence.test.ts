@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { InvalidEvidenceValueError } from "@prospectflow/database";
 import {
   ConfidenceLevel,
   EvidenceField,
@@ -75,5 +76,42 @@ describe("provider evidence", () => {
       })
     );
     expect(registerEvidence).toHaveBeenCalledTimes(4);
+  });
+
+  it("um campo inválido NÃO derruba os outros campos da empresa", async () => {
+    // O caso real: a empresa tem um 0800 no cadastro. A validação rejeita esse
+    // telefone — e antes a exceção abortava o laço, levando junto o nome, o
+    // endereço e o site que já teriam sido aproveitados.
+    const registerEvidence = vi.fn().mockImplementation(({ candidate }) => {
+      if (candidate.field === EvidenceField.PHONE) {
+        throw new InvalidEvidenceValueError(EvidenceField.PHONE, "0800 123 4567");
+      }
+      return Promise.resolve({});
+    });
+
+    const result = await registerProviderEvidence(
+      { registerEvidence },
+      { organizationId: "org-1", companyId: "company-1", runId: "run-1" },
+      external("geoapify")
+    );
+
+    expect(result.registered).toBe(3); // nome, endereço e site sobrevivem
+    expect(result.skipped).toEqual([
+      expect.objectContaining({ field: EvidenceField.PHONE })
+    ]);
+  });
+
+  it("falha de BANCO continua subindo — não pode virar 'lead sem dados'", async () => {
+    // A distinção que importa: dado ruim a gente descarta, sistema quebrado a
+    // gente denuncia. Engolir os dois igual esconderia uma quebra real.
+    const registerEvidence = vi.fn().mockRejectedValue(new Error("connection reset"));
+
+    await expect(
+      registerProviderEvidence(
+        { registerEvidence },
+        { organizationId: "org-1", companyId: "company-1", runId: "run-1" },
+        external("geoapify")
+      )
+    ).rejects.toThrow(/connection reset/);
   });
 });

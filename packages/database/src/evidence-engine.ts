@@ -109,8 +109,24 @@ function canAutoPromote(evidence: {
       evidence.field === EvidenceField.WHATSAPP ||
       evidence.field === EvidenceField.EMAIL ||
       evidence.field === EvidenceField.INSTAGRAM);
+
+  // Perfil de rede social achado em busca é CANAL DE CONTATO, não uma
+  // afirmação sobre o site da empresa. O risco de errar é baixo (o operador vê
+  // o perfil antes de abordar) e o ganho é alto: sem isso, uma empresa sem
+  // telefone e sem site continua um lead morto. Exige âncora de nome — o
+  // candidato só chega aqui como ACCEPTED (handle ou nome do perfil batendo).
+  const searchSocialProfile =
+    evidence.source === EvidenceSource.SERPER &&
+    evidence.field === EvidenceField.INSTAGRAM &&
+    evidence.confidence === ConfidenceLevel.MEDIUM &&
+    (evidence.matchScore ?? 0) >= 60;
+  if (searchSocialProfile) return true;
+
   if (evidence.confidence !== ConfidenceLevel.HIGH && !trustedProviderContact) return false;
 
+  // Website vindo de busca continua exigindo prova de posse: ele alimenta o
+  // Web Analyzer e o pitch do Hermes. Errar aqui vira proposta sobre o site
+  // errado — pior que não ter site nenhum.
   if (evidence.source === EvidenceSource.SERPER) {
     return evidence.field === EvidenceField.WEBSITE && (evidence.matchScore ?? 0) >= 70;
   }

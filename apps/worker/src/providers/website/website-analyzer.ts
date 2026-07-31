@@ -16,6 +16,7 @@ import {
   extractEvidenceFromHtml,
   internalPageUrls
 } from "./extractors/index.js";
+import { detectParkedDomain, detectSiteYear, isStaleSite } from "./parked-domain.js";
 
 export interface HttpWebsiteAnalyzerOptions {
   timeoutMs: number;
@@ -422,7 +423,27 @@ export class HttpWebsiteAnalyzer implements WebsiteAnalyzer {
 
     // Issues ------------------------------------------------------------
 
+    const visibleText = $("body").text().replace(/\s+/g, " ").trim();
+    const internalLinkCount = $("a[href]")
+      .filter((_, element) => {
+        const href = $(element).attr("href")?.trim() ?? "";
+        return href.length > 0 && !/^(#|mailto:|tel:|javascript:)/i.test(href);
+      })
+      .length;
+
+    const parked = detectParkedDomain({ html, visibleText, internalLinkCount });
+    const siteYear = detectSiteYear(visibleText);
+    const stale = isStaleSite(siteYear);
+
     const issues: string[] = [];
+    // Domínio parkeado é o lead mais quente: a empresa já pagou pelo domínio e
+    // continua sem site. Vai primeiro para virar o argumento principal.
+    if (parked.isParked) {
+      issues.push(parked.reason ?? "Domínio sem site publicado");
+    }
+    if (stale && siteYear !== null) {
+      issues.push(`Site sem atualização aparente desde ${siteYear}`);
+    }
     if (!hasSsl) issues.push("Site sem certificado SSL");
     if (!hasViewport) issues.push("Site sem meta viewport (não otimizado para celular)");
     if (!hasResponsiveSignals) issues.push("Sem sinais de layout responsivo");

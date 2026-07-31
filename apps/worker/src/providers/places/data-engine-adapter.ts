@@ -7,6 +7,7 @@ import {
   type ExternalCompany,
   type PlacesProvider
 } from "@prospectflow/shared";
+import { resolveGoogleMapsUrl } from "./google-maps-link.js";
 
 function toCandidate(company: ExternalCompany): CompanyCandidate {
   return {
@@ -33,7 +34,13 @@ function toCandidate(company: ExternalCompany): CompanyCandidate {
       instagramUrl: company.instagramUrl,
       facebookUrl: company.facebookUrl,
       linkedinUrl: company.linkedinUrl,
-      googleMapsUrl: company.googleMapsUrl,
+      googleMapsUrl: resolveGoogleMapsUrl(company.googleMapsUrl, {
+        name: company.name,
+        addressLine: company.addressLine,
+        district: company.district,
+        city: company.city,
+        state: company.state
+      }),
       rating: company.rating,
       reviewsCount: company.reviewsCount,
       priceLevel: company.priceLevel,
