@@ -47,6 +47,16 @@ export const hermesContactDecisionSchema = z.object({
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "URGENT"]),
   recommendedAction: z.enum(["CONTACT", "FOLLOW_UP", "RESEARCH", "WAIT", "ARCHIVE"]),
   recommendedChannel: z.enum(["WHATSAPP", "EMAIL", "INSTAGRAM", "PHONE"]),
+  /**
+   * Quão sólido é o canal escolhido.
+   *
+   * INFERRED só acontece no WhatsApp: o número é um celular, mas NENHUMA fonte
+   * confirmou que ele tem WhatsApp — é o caso de todo lead da Receita, que
+   * entrega telefone e nunca whatsapp. O canal é usável, mas é de confiança
+   * menor, e o resto do sistema tem de tratá-lo assim: sem bônus de score e
+   * sempre com aprovação humana.
+   */
+  channelConfidence: z.enum(["CONFIRMED", "INFERRED"]).default("CONFIRMED"),
   recommendedService: z.string().trim().min(1),
   alternativeServices: z.array(z.string()).default([]),
   suggestedPriceRange: z.object({

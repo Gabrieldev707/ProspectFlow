@@ -72,11 +72,21 @@ export interface SearchCompanyParams {
   maxQueries?: number;
 }
 
+/**
+ * Um resultado de busca pode ser o site institucional da empresa ou o perfil
+ * dela numa rede social. São evidências de campos diferentes (WEBSITE vs
+ * INSTAGRAM) e não podem ser tratadas como a mesma coisa.
+ */
+export type CandidateKind = "WEBSITE" | "INSTAGRAM";
+
 export interface CandidateMatchResult {
+  kind: CandidateKind;
   candidateUrl: string;
   normalizedDomain: string;
   title: string;
   snippet: string;
+  /** Para INSTAGRAM: bio do perfil vinda do índice do Google (nunca de scraping). */
+  bioSnippet?: string | null;
   matchScore: number;
   strongAnchors: string[];
   weakSignals: string[];

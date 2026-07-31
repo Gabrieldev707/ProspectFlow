@@ -65,6 +65,35 @@ describe("SearchService.delete", () => {
         }
       })
     ]);
+    const marketOpportunity = await prisma.marketOpportunity.create({
+      data: {
+        organizationId,
+        city: search.city,
+        category: search.niche,
+        companiesFound: 1,
+        companiesWithContact: 0,
+        companiesWithWhatsapp: 0,
+        companiesWithPhone: 0,
+        companiesWithInstagram: 0,
+        websitesFound: 0,
+        websitesNotFoundAfterSearch: 0,
+        websitesUnknown: 1,
+        websitesInaccessible: 0,
+        websitesJsRenderRequired: 0,
+        weakWebsites: 0,
+        contactCoverage: 0,
+        confirmedDigitalGap: 0,
+        marketDensity: 1,
+        opportunityScore: 10,
+        confidenceScore: 20,
+        confidenceLevel: "LOW",
+        sampleSize: 1
+      }
+    });
+    await prisma.search.update({
+      where: { id: search.id },
+      data: { providerMetadata: { marketOpportunityId: marketOpportunity.id } }
+    });
     const [exclusiveCompany, sharedCompany] = await Promise.all([
       prisma.company.create({
         data: {
@@ -153,6 +182,7 @@ describe("SearchService.delete", () => {
     expect(await prisma.searchCompany.count({ where: { companyId: sharedCompany.id } })).toBe(1);
     expect(await prisma.opportunity.count({ where: { id: opportunity.id } })).toBe(0);
     expect(await prisma.proposal.count({ where: { id: proposal.id } })).toBe(0);
+    expect(await prisma.marketOpportunity.count({ where: { id: marketOpportunity.id } })).toBe(0);
     expect(await prisma.jobRecord.count({ where: { jobId: { in: jobIds.slice(0, 2) } } })).toBe(0);
     expect(await prisma.jobRecord.count({ where: { jobId: jobIds[2] } })).toBe(1);
     expect(

@@ -12,15 +12,15 @@ import {
   type DataDiscoverInput,
   type ListEvidenceQuery,
   type MarketOpportunityDTO,
+  type RadarCleanupDTO,
+  type RadarRunCompaniesDTO,
   type MarketRadarJobStatusDTO,
   type MarketRadarResultsQuery,
   type MarketRadarScanInput,
   type RejectEvidenceInput
 } from "@prospectflow/shared";
-import {
-  InsufficientCreditsError,
-  NotFoundError
-} from "../../lib/errors.js";
+import { InsufficientCreditsError, NotFoundError } from "../../lib/errors.js";
+import { serializeCompany } from "../../lib/serializers.js";
 import { paginate, skipTake } from "../../lib/pagination.js";
 import { companyService } from "../company/company.service.js";
 import { searchService } from "../search/search.service.js";
@@ -222,6 +222,112 @@ export class DataService {
       startedAt: job.startedAt?.toISOString() ?? null,
       finishedAt: job.finishedAt?.toISOString() ?? null
     };
+  }
+
+  async listMarketRunCompanies(
+    organizationId: string,
+    runToken: string
+  ): Promise<RadarRunCompaniesDTO> {
+    const searches = await this.prisma.search.findMany({
+      where: {
+        organizationId,
+        providerMetadata: { path: ["radarRunToken"], equals: runToken }
+      },
+      orderBy: { createdAt: "asc" },
+      include: {
+        companies: {
+          orderBy: { position: "asc" },
+          include: { company: true }
+        }
+      }
+    });
+    const byCompanyId = new Map<string, RadarRunCompaniesDTO["items"][number]>();
+    for (const search of searches) {
+      for (const link of search.companies) {
+        if (!byCompanyId.has(link.companyId)) {
+          byCompanyId.set(link.companyId, {
+            company: serializeCompany(link.company),
+            radarCategory: search.niche
+          });
+        }
+      }
+    }
+    const status = searches.length === 0
+      ? "PENDING"
+      : searches.some((search) => search.status === "FAILED")
+        ? "FAILED"
+        : searches.every((search) => search.status === "COMPLETED")
+          ? "COMPLETED"
+          : "RUNNING";
+    return {
+      runToken,
+      status,
+      searches: searches.map((search) => ({
+        id: search.id,
+        category: search.niche,
+        status: search.status,
+        totalCompanies: search.totalCompanies,
+        processedCompanies: search.processedCompanies
+      })),
+      items: [...byCompanyId.values()]
+    };
+  }
+
+  async clearMarketRadarHistory(organizationId: string): Promise<RadarCleanupDTO> {
+    return this.prisma.$transaction(async (transaction) => {
+      const searches = await transaction.search.findMany({
+        where: {
+          organizationId,
+          OR: [
+            { name: { startsWith: "Radar:" } },
+            { isDemoData: true },
+            { providerMetadata: { path: ["deepEnrichment"], equals: true } }
+          ]
+        },
+        select: { id: true, isDemoData: true, status: true }
+      });
+      const searchIds = searches.map((search) => search.id);
+      const links = searchIds.length > 0
+        ? await transaction.searchCompany.findMany({
+            where: { searchId: { in: searchIds } },
+            select: { companyId: true }
+          })
+        : [];
+      const companyIds = [...new Set(links.map((link) => link.companyId))];
+
+      await transaction.jobRecord.deleteMany({
+        where: {
+          organizationId,
+          OR: [
+            { type: "market-radar-scan" },
+            ...searchIds.map((searchId) => ({
+              payloadJson: { path: ["searchId"], equals: searchId }
+            }))
+          ]
+        }
+      });
+      const deletedSearches = searchIds.length > 0
+        ? await transaction.search.deleteMany({ where: { id: { in: searchIds }, organizationId } })
+        : { count: 0 };
+      const deletedMarketOpportunities = await transaction.marketOpportunity.deleteMany({
+        where: { organizationId }
+      });
+      const deletedLinkedCompanies = companyIds.length > 0
+        ? await transaction.company.deleteMany({
+            where: { organizationId, id: { in: companyIds }, searches: { none: {} } }
+          })
+        : { count: 0 };
+      const deletedOrphanMockCompanies = await transaction.company.deleteMany({
+        where: { organizationId, externalProvider: "mock", searches: { none: {} } }
+      });
+      return {
+        deletedSearches: deletedSearches.count,
+        deletedDemoSearches: searches.filter((search) => search.isDemoData).length,
+        deletedMarketOpportunities: deletedMarketOpportunities.count,
+        deletedCompanies: deletedLinkedCompanies.count + deletedOrphanMockCompanies.count,
+        preservedSharedCompanies: companyIds.length - deletedLinkedCompanies.count
+      };
+    });
   }
 
   async listMarketOpportunities(

@@ -8,7 +8,11 @@
     "start": "tsx --env-file-if-exists=../../.env src/main.ts",
     "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "receita:load": "tsx --env-file-if-exists=../../.env src/scripts/load-receita.ts",
+    "cnae:search": "tsx --env-file-if-exists=../../.env src/scripts/cnae-search.ts",
+    "places:enrich": "tsx --env-file-if-exists=../../.env src/scripts/enrich-places.ts",
+    "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts"
   },
   "dependencies": {
     "@prospectflow/ai": "workspace:*",
@@ -20,10 +24,12 @@
     "ioredis": "^5.4.2",
     "pino": "^9.5.0",
     "undici": "^7.2.0",
+    "yauzl": "^3.4.0",
     "zod": "^3.24.1"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
+    "@types/yauzl": "^3.4.0",
     "pino-pretty": "^13.0.0",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",

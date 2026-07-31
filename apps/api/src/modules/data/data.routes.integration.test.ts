@@ -264,6 +264,160 @@ describe("ProspectFlow Data API", () => {
     expect(missing.statusCode).toBe(404);
   });
 
+  it("lists only companies owned by the requested Radar execution", async () => {
+    const prisma = getPrisma();
+    const firstRunToken = "1058f4ba-f5e4-4f35-9ad0-cb20fa3705cf";
+    const secondRunToken = "a85d7c76-44e3-4af7-9d19-bd197f4c17e9";
+    const [firstCompany, secondCompany] = await Promise.all([
+      prisma.company.create({
+        data: {
+          organizationId,
+          name: `Empresa Radar A ${suffix}`,
+          normalizedName: `empresa radar a ${suffix}`,
+          externalProvider: "geoapify"
+        }
+      }),
+      prisma.company.create({
+        data: {
+          organizationId,
+          name: `Empresa Radar B ${suffix}`,
+          normalizedName: `empresa radar b ${suffix}`,
+          externalProvider: "geoapify"
+        }
+      })
+    ]);
+    const [firstSearch, secondSearch] = await Promise.all([
+      prisma.search.create({
+        data: {
+          organizationId,
+          createdById: userId,
+          name: `Radar: Categoria A em Teste ${suffix}`,
+          country: "Brasil",
+          state: "SP",
+          city: "Campinas",
+          niche: "Categoria A",
+          status: "COMPLETED",
+          providerName: "geoapify",
+          dataSource: "GEOAPIFY",
+          providerMetadata: { radarRunToken: firstRunToken, deepEnrichment: true }
+        }
+      }),
+      prisma.search.create({
+        data: {
+          organizationId,
+          createdById: userId,
+          name: `Radar: Categoria B em Teste ${suffix}`,
+          country: "Brasil",
+          state: "SP",
+          city: "Campinas",
+          niche: "Categoria B",
+          status: "RUNNING",
+          providerName: "geoapify",
+          dataSource: "GEOAPIFY",
+          providerMetadata: { radarRunToken: secondRunToken, deepEnrichment: true }
+        }
+      })
+    ]);
+    await prisma.searchCompany.createMany({
+      data: [
+        { searchId: firstSearch.id, companyId: firstCompany.id, position: 1 },
+        { searchId: secondSearch.id, companyId: secondCompany.id, position: 1 }
+      ]
+    });
+
+    const response = await app.inject({
+      method: "GET",
+      url: `/api/v1/data/market-radar/runs/${firstRunToken}/companies`,
+      headers: { authorization: `Bearer ${accessToken}` }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      runToken: firstRunToken,
+      status: "COMPLETED",
+      items: [{ company: { id: firstCompany.id }, radarCategory: "Categoria A" }]
+    });
+    expect(response.json().items).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          company: expect.objectContaining({ id: secondCompany.id })
+        })
+      ])
+    );
+  });
+
+  it("clears Radar searches, KPIs and exclusive data while preserving normal searches", async () => {
+    const prisma = getPrisma();
+    const sharedCompany = await prisma.company.create({
+      data: {
+        organizationId,
+        name: `Empresa compartilhada ${suffix}`,
+        normalizedName: `empresa compartilhada ${suffix}`,
+        externalProvider: "geoapify"
+      }
+    });
+    const normalSearch = await prisma.search.create({
+      data: {
+        organizationId,
+        createdById: userId,
+        name: `Pesquisa preservada ${suffix}`,
+        country: "Brasil",
+        state: "SP",
+        city: "Campinas",
+        niche: "Comércio",
+        status: "COMPLETED",
+        providerName: "geoapify",
+        dataSource: "GEOAPIFY"
+      }
+    });
+    const radarSearch = await prisma.search.create({
+      data: {
+        organizationId,
+        createdById: userId,
+        name: `Radar: Mock travado ${suffix}`,
+        country: "Brasil",
+        state: "SP",
+        city: "Campinas",
+        niche: "Teste",
+        status: "RUNNING",
+        providerName: "mock",
+        dataSource: "MOCK",
+        isDemoData: true,
+        providerMetadata: {
+          radarRunToken: "7f10d441-a4c8-42cf-aace-149f32e2588a",
+          deepEnrichment: true
+        }
+      }
+    });
+    await prisma.searchCompany.createMany({
+      data: [
+        { searchId: normalSearch.id, companyId: sharedCompany.id, position: 1 },
+        { searchId: radarSearch.id, companyId: sharedCompany.id, position: 1 }
+      ]
+    });
+
+    const response = await app.inject({
+      method: "DELETE",
+      url: "/api/v1/data/market-radar/history",
+      headers: { authorization: `Bearer ${accessToken}` }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      deletedSearches: expect.any(Number),
+      deletedMarketOpportunities: expect.any(Number),
+      preservedSharedCompanies: expect.any(Number)
+    });
+    expect(response.json().deletedSearches).toBeGreaterThanOrEqual(3);
+    expect(await prisma.search.findUnique({ where: { id: normalSearch.id } })).not.toBeNull();
+    expect(await prisma.search.findUnique({ where: { id: radarSearch.id } })).toBeNull();
+    expect(await prisma.company.findUnique({ where: { id: sharedCompany.id } })).not.toBeNull();
+    expect(await prisma.marketOpportunity.count({ where: { organizationId } })).toBe(0);
+    expect(await prisma.search.count({
+      where: { organizationId, name: { startsWith: "Radar:" } }
+    })).toBe(0);
+  });
+
   it("enforces the route rate limit with 429", async () => {
     const responses = [];
     for (let index = 0; index < 25; index += 1) {

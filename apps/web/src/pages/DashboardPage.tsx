@@ -16,16 +16,6 @@ import {
   Zap
 } from "lucide-react";
 import { Link } from "react-router-dom";
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  LabelList,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis
-} from "recharts";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import {
   useDashboardCities,
@@ -35,7 +25,6 @@ import {
   useRecentActivities
 } from "../hooks/use-crm-intelligence.js";
 import { apiErrorMessage } from "../lib/api.js";
-import { formatNullableRate } from "../lib/crm-presentation.js";
 import {
   ACTIVITY_TYPE_LABELS,
   OPPORTUNITY_STATUS_LABELS,
@@ -45,52 +34,139 @@ import {
 } from "../lib/labels.js";
 
 const CHART = {
-  series: "#2a78d6",
-  grid: "#e9edf2",
-  ink: "#52565e"
+  series: "#2a78d6"
 };
 
-interface HorizontalBarChartProps {
-  data: { label: string; count: number }[];
-  height: number;
-  color?: string;
-  valueLabel?: string;
+const PIPELINE_COLORS = [
+  "#94a3b8",
+  "#6d8db3",
+  "#3f83c5",
+  "#2474bf",
+  "#5b5bd6",
+  "#8b5cc7",
+  "#d28a2f",
+  "#23956b",
+  "#c65b68"
+];
+
+const SERVICE_COLORS = ["#4f46a5", "#6b63cf", "#3383c5", "#18a17a", "#d79833", "#c75b73", "#7c8798"];
+
+interface ChartDatum {
+  label: string;
+  count: number;
+  color: string;
 }
 
-function HorizontalBarChart({
-  data,
-  height,
-  color = CHART.series,
-  valueLabel = "Oportunidades"
-}: HorizontalBarChartProps) {
+function shareOf(value: number, total: number): number {
+  return total > 0 ? Math.round((value / total) * 100) : 0;
+}
+
+function PipelineDistribution({ data }: { data: ChartDatum[] }) {
+  const total = data.reduce((sum, item) => sum + item.count, 0);
+
+  if (total === 0) {
+    return <div className="dashboard-chart-empty">Nenhuma oportunidade distribuída no pipeline.</div>;
+  }
+
   return (
-    <ResponsiveContainer width="100%" height={height}>
-      <BarChart data={data} layout="vertical" margin={{ top: 4, right: 40, bottom: 4, left: 8 }}>
-        <CartesianGrid horizontal={false} stroke={CHART.grid} />
-        <XAxis type="number" hide />
-        <YAxis
-          type="category"
-          dataKey="label"
-          width={132}
-          axisLine={false}
-          tickLine={false}
-          tick={{ fill: CHART.ink, fontSize: 12 }}
-        />
-        <Tooltip
-          cursor={{ fill: "rgba(42, 120, 214, 0.05)" }}
-          contentStyle={{
-            borderRadius: 10,
-            border: "1px solid #e4e7ec",
-            boxShadow: "0 8px 24px rgba(16, 24, 40, 0.1)",
-            fontSize: 12
-          }}
-          formatter={(value) => [String(value), valueLabel]}
-        />
-        <Bar dataKey="count" fill={color} barSize={15} radius={[0, 5, 5, 0]}>
-          <LabelList dataKey="count" position="right" style={{ fill: CHART.ink, fontSize: 11 }} />
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
+    <div className="pipeline-distribution">
+      <div className="pipeline-distribution-summary">
+        <div><strong>{total.toLocaleString("pt-BR")}</strong><span>oportunidades mapeadas</span></div>
+        <span>{data.length} etapas com movimentação</span>
+      </div>
+      <div className="pipeline-distribution-band" aria-label={`Distribuição de ${total} oportunidades`}>
+        {data.map((item) => (
+          <span
+            key={item.label}
+            title={`${item.label}: ${item.count} (${shareOf(item.count, total)}%)`}
+            style={{ flexGrow: item.count, background: item.color }}
+          />
+        ))}
+      </div>
+      <div className="pipeline-stage-list">
+        {data.map((item) => {
+          const share = shareOf(item.count, total);
+          return (
+            <div key={item.label} className="pipeline-stage-row">
+              <span className="pipeline-stage-dot" style={{ background: item.color }} />
+              <span>{item.label}</span>
+              <div className="pipeline-stage-track"><span style={{ width: `${share}%`, background: item.color }} /></div>
+              <strong>{item.count.toLocaleString("pt-BR")}</strong>
+              <small>{share}%</small>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function ServiceDonutChart({ data }: { data: ChartDatum[] }) {
+  const total = data.reduce((sum, item) => sum + item.count, 0);
+
+  if (total === 0) {
+    return <div className="dashboard-chart-empty">Ainda não há recomendações de serviço.</div>;
+  }
+
+  let cursor = 0;
+  const gradient = data.map((item) => {
+    const start = cursor;
+    cursor += (item.count / total) * 100;
+    return `${item.color} ${start}% ${cursor}%`;
+  }).join(", ");
+
+  return (
+    <div className="dashboard-donut-layout">
+      <div className="dashboard-donut-chart">
+        <div
+          className="dashboard-css-donut"
+          role="img"
+          aria-label={`Distribuição de ${total} recomendações`}
+          style={{ background: `conic-gradient(${gradient})` }}
+        >
+          <div><strong>{total}</strong><span>recomendações</span></div>
+        </div>
+      </div>
+      <div className="dashboard-chart-legend">
+        {data.map((item) => (
+          <div key={item.label}>
+            <span className="dashboard-legend-dot" style={{ background: item.color }} />
+            <span title={item.label}>{item.label}</span>
+            <strong>{item.count}</strong>
+            <small>{shareOf(item.count, total)}%</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function CityColumnChart({ data }: { data: { label: string; count: number }[] }) {
+  if (data.length === 0) {
+    return <div className="dashboard-chart-empty">Nenhuma cidade disponível para comparação.</div>;
+  }
+
+  const max = Math.max(...data.map((item) => item.count), 1);
+  const total = data.reduce((sum, item) => sum + item.count, 0);
+
+  return (
+    <div className="dashboard-city-bars" role="img" aria-label="Comparação de empresas por cidade">
+      {data.map((item, index) => (
+        <div key={item.label} className="dashboard-city-column" title={`${item.label}: ${item.count} empresas`}>
+          <strong>{item.count}</strong>
+          <div className="dashboard-city-column-track">
+            <span
+              style={{
+                height: `${Math.max(8, Math.round((item.count / max) * 100))}%`,
+                background: index === 0 ? "#2a78d6" : index === 1 ? "#4c91d7" : "#83b5e5"
+              }}
+            />
+          </div>
+          <span>{item.label}</span>
+          <small>{shareOf(item.count, total)}% da base</small>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -134,15 +210,17 @@ export function DashboardPage() {
   }
 
   const funnelData = (funnelQuery.data ?? [])
-    .filter((stage) => stage.status !== "LOST")
-    .map((stage) => ({
+    .filter((stage) => stage.count > 0)
+    .map((stage, index) => ({
       label: OPPORTUNITY_STATUS_LABELS[stage.status],
-      count: stage.count
+      count: stage.count,
+      color: PIPELINE_COLORS[index % PIPELINE_COLORS.length] ?? CHART.series
     }));
 
-  const servicesData = (servicesQuery.data ?? []).slice(0, 7).map((slice) => ({
+  const servicesData = (servicesQuery.data ?? []).slice(0, 7).map((slice, index) => ({
     label: SERVICE_LABELS[slice.service],
-    count: slice.count
+    count: slice.count,
+    color: SERVICE_COLORS[index % SERVICE_COLORS.length] ?? CHART.series
   }));
 
   const citiesData = (citiesQuery.data ?? []).slice(0, 7).map((slice) => ({
@@ -156,9 +234,7 @@ export function DashboardPage() {
   const responseRate = summary?.responseRate ?? null;
   const meetingRate = summary?.meetingRate ?? null;
   const winRate = summary?.closingRate ?? null;
-  const responseRateLabel = formatNullableRate(responseRate);
-  const meetingRateLabel = formatNullableRate(meetingRate);
-  const winRateLabel = formatNullableRate(winRate);
+  const responseRateLabel = responseRate === null ? "—" : `${responseRate}%`;
   const topService = servicesData[0];
   const topCity = citiesData[0];
 
@@ -194,12 +270,12 @@ export function DashboardPage() {
   ] as const;
 
   const journey = [
-    { label: "Contatadas", value: summary?.contacted ?? 0, icon: MessageSquare },
-    { label: "Responderam", value: summary?.replied ?? 0, icon: Reply },
-    { label: "Reuniões", value: summary?.meetings ?? 0, icon: CalendarCheck },
-    { label: "Propostas", value: summary?.proposals ?? 0, icon: FileText },
-    { label: "Ganhas", value: summary?.won ?? 0, icon: Trophy },
-    { label: "Perdidas", value: summary?.lost ?? 0, icon: FileText }
+    { label: "Base total", value: total, rateLabel: "100% da base", icon: Target },
+    { label: "Contatadas", value: summary?.contacted ?? 0, rateLabel: `${contactRate}% da base`, icon: MessageSquare },
+    { label: "Responderam", value: summary?.replied ?? 0, rateLabel: responseRate === null ? "Sem contatos ainda" : `${responseRate}% das contatadas`, icon: Reply },
+    { label: "Reuniões", value: summary?.meetings ?? 0, rateLabel: meetingRate === null ? "Sem respostas ainda" : `${meetingRate}% das respostas`, icon: CalendarCheck },
+    { label: "Propostas", value: summary?.proposals ?? 0, rateLabel: `${percentage(summary?.proposals ?? 0, summary?.meetings ?? 0)}% das reuniões`, icon: FileText },
+    { label: "Ganhas", value: summary?.won ?? 0, rateLabel: winRate === null ? "Sem propostas ainda" : `${winRate}% das propostas`, icon: Trophy }
   ];
 
   return (
@@ -226,7 +302,7 @@ export function DashboardPage() {
           </h2>
           <p>
             {hasData
-              ? `${contactRate}% da sua base já recebeu contato. Resposta: ${responseRateLabel} Foque nas contas com maior score para acelerar conversões.`
+              ? `${contactRate}% da sua base já recebeu contato${responseRate === null ? "." : ` e ${responseRateLabel} responderam.`} Foque nas contas com maior score para acelerar conversões.`
               : "Descubra empresas, analise sinais digitais e transforme os melhores resultados em conversas comerciais."}
           </p>
           <div className="dashboard-hero-actions">
@@ -279,12 +355,15 @@ export function DashboardPage() {
             <div className="card-header dashboard-card-heading">
               <div>
                 <span className="eyebrow">Conversão</span>
-                <h2>Jornada comercial</h2>
+                <h2>Da base ao fechamento</h2>
               </div>
-              <span className="dashboard-header-note">{formatCurrency(summary?.totalProposalValue)} em propostas</span>
+              <div className="dashboard-header-metrics">
+                <span>{formatCurrency(summary?.totalProposalValue)} em propostas</span>
+                <span className="is-negative">{summary?.lost ?? 0} perdidas</span>
+              </div>
             </div>
             <div className="commercial-journey">
-              {journey.map(({ label, value, icon: Icon }, index) => (
+              {journey.map(({ label, value, rateLabel, icon: Icon }, index) => (
                 <div key={label} className="journey-step">
                   <div className="journey-step-top">
                     <span><Icon size={15} /></span>
@@ -292,6 +371,7 @@ export function DashboardPage() {
                   </div>
                   <strong>{value.toLocaleString("pt-BR")}</strong>
                   <span>{label}</span>
+                  <small>{rateLabel}</small>
                 </div>
               ))}
             </div>
@@ -300,11 +380,12 @@ export function DashboardPage() {
           <div className="dashboard-content-grid dashboard-content-primary">
             <section className="card dashboard-chart-card">
               <div className="card-header dashboard-card-heading">
-                <div><span className="eyebrow">Pipeline</span><h2>Funil de vendas</h2></div>
+                <div><span className="eyebrow">Pipeline atual</span><h2>Onde as oportunidades estão</h2></div>
                 <Link to="/app/crm">Abrir CRM <ArrowRight size={14} /></Link>
               </div>
               <div className="card-body">
-                <HorizontalBarChart data={funnelData} height={300} />
+                <p className="dashboard-chart-description">A faixa mostra a participação de cada etapa na sua base. Use a lista para identificar acúmulos e gargalos.</p>
+                <PipelineDistribution data={funnelData} />
               </div>
             </section>
 
@@ -334,27 +415,28 @@ export function DashboardPage() {
                   <b>{summary?.overdueFollowUps ?? 0}</b>
                 </div>
               </div>
-              <div className="dashboard-conversion-summary">
-                <div><span>Contato</span><strong>{contactRate}%</strong></div>
-                <div><span>Resposta</span><strong>{responseRateLabel}</strong></div>
-                <div><span>Reunião</span><strong>{meetingRateLabel}</strong></div>
-                <div><span>Fechamento</span><strong>{winRateLabel}</strong></div>
-              </div>
+              <Link className="dashboard-insight-footer" to="/app/opportunities">Priorizar oportunidades <ArrowRight size={14} /></Link>
             </section>
           </div>
 
           <div className="dashboard-content-grid dashboard-content-secondary">
             <section className="card dashboard-chart-card">
               <div className="card-header dashboard-card-heading">
-                <div><span className="eyebrow">Demanda</span><h2>Serviços recomendados</h2></div>
+                <div><span className="eyebrow">Mix de demanda</span><h2>Serviços recomendados</h2></div>
               </div>
-              <div className="card-body"><HorizontalBarChart data={servicesData} height={255} color="#4a3aa7" /></div>
+              <div className="card-body">
+                <p className="dashboard-chart-description">Participação de cada serviço nas oportunidades analisadas.</p>
+                <ServiceDonutChart data={servicesData} />
+              </div>
             </section>
             <section className="card dashboard-chart-card">
               <div className="card-header dashboard-card-heading">
-                <div><span className="eyebrow">Geografia</span><h2>Principais cidades</h2></div>
+                <div><span className="eyebrow">Cobertura geográfica</span><h2>Empresas por cidade</h2></div>
               </div>
-              <div className="card-body"><HorizontalBarChart data={citiesData} height={255} color="#0c8f68" valueLabel="Empresas" /></div>
+              <div className="card-body">
+                <p className="dashboard-chart-description">Compare o volume disponível e identifique onde sua prospecção está mais concentrada.</p>
+                <CityColumnChart data={citiesData} />
+              </div>
             </section>
           </div>
 

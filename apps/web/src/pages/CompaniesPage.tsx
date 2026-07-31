@@ -12,7 +12,14 @@ import {
 } from "lucide-react";
 import { useDeferredValue } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import type { ListCompaniesQuery } from "@prospectflow/shared";
+import {
+  formatPhoneBR,
+  mailtoHref,
+  resolveWhatsappTarget,
+  telHref,
+  whatsappHref,
+  type ListCompaniesQuery
+} from "@prospectflow/shared";
 import { CompanyFilters, type CompanyFilterValues } from "../components/CompanyFilters.js";
 import { Pagination } from "../components/Pagination.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
@@ -44,9 +51,6 @@ function websiteHost(url: string): string {
   }
 }
 
-function whatsappHref(value: string): string {
-  return `https://wa.me/${value.replace(/\D/g, "")}`;
-}
 
 export function CompaniesPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -264,7 +268,11 @@ export function CompaniesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((company) => (
+                  {data.items.map((company) => {
+                  const whatsapp = resolveWhatsappTarget(company);
+                  const phoneUrl = telHref(company.phone);
+                  const emailUrl = mailtoHref(company.email);
+                  return (
                     <tr key={company.id}>
                       <td>
                         <div className="company-cell">
@@ -296,29 +304,37 @@ export function CompaniesPage() {
                       </td>
                       <td>
                         <div className="contact-stack">
-                          {company.phone ? (
-                            <a href={`tel:${company.phone}`}>
+                          {phoneUrl ? (
+                            <a href={phoneUrl}>
                               <Phone size={14} aria-hidden="true" />
-                              <span>{company.phone}</span>
+                              <span>{formatPhoneBR(company.phone)}</span>
                             </a>
                           ) : null}
-                          {company.whatsapp ? (
+                          {whatsapp ? (
                             <a
-                              href={whatsappHref(company.whatsapp)}
+                              href={whatsappHref(whatsapp.number)!}
                               target="_blank"
                               rel="noreferrer"
+                              title={
+                                whatsapp.confirmed
+                                  ? "WhatsApp confirmado"
+                                  : "Celular — WhatsApp não confirmado"
+                              }
                             >
                               <MessageCircle size={14} aria-hidden="true" />
-                              <span>{company.whatsapp}</span>
+                              <span>
+                                {formatPhoneBR(whatsapp.number)}
+                                {whatsapp.confirmed ? "" : " ?"}
+                              </span>
                             </a>
                           ) : null}
-                          {company.email ? (
-                            <a href={`mailto:${company.email}`}>
+                          {emailUrl ? (
+                            <a href={emailUrl}>
                               <Mail size={14} aria-hidden="true" />
                               <span>{company.email}</span>
                             </a>
                           ) : null}
-                          {!company.phone && !company.email && !company.whatsapp ? (
+                          {!phoneUrl && !emailUrl && !whatsapp ? (
                             <span className="company-contact-empty">Sem contato disponível</span>
                           ) : null}
                         </div>
@@ -375,7 +391,8 @@ export function CompaniesPage() {
                         </Link>
                       </td>
                     </tr>
-                  ))}
+                  );
+                  })}
                 </tbody>
               </table>
             </div>

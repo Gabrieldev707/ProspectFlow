@@ -15,6 +15,7 @@ import {
   type OpportunityDTO
 } from "@prospectflow/shared";
 import { ScoreBadge, ServiceBadge } from "../components/badges.js";
+import { FilterPanel } from "../components/FilterPanel.js";
 import { StatusTransitionDialog } from "../components/StatusTransitionDialog.js";
 import { ErrorState, LoadingState } from "../components/states.js";
 import { useCRMBoard } from "../hooks/use-crm-intelligence.js";
@@ -125,30 +126,44 @@ export function CRMPage() {
         </div>
       </section>
 
-      <section className="workspace-toolbar" aria-label="Filtros do CRM">
-        <div className="search-control">
-          <Search size={16} aria-hidden="true" />
-          <input
-            type="search"
-            placeholder="Buscar empresa, segmento ou cidade..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            aria-label="Buscar no CRM"
-          />
-        </div>
-        <label className="toggle-filter">
-          <input
-            type="checkbox"
-            checked={hideEmpty}
-            onChange={(event) => setHideEmpty(event.target.checked)}
-          />
-          <Filter size={15} />
-          Ocultar colunas vazias
-        </label>
-        <span className="toolbar-result">
-          {filteredColumns.reduce((sum, column) => sum + column.opportunities.length, 0)} exibidas
-        </span>
-      </section>
+      <FilterPanel
+        compact
+        title="Visualização do funil"
+        description="Localize uma oportunidade ou reduza o quadro às etapas em uso."
+        activeCount={Number(Boolean(search)) + Number(hideEmpty)}
+        resultLabel={`${filteredColumns.reduce((sum, column) => sum + column.opportunities.length, 0)} exibidas`}
+        onClear={() => {
+          setSearch("");
+          setHideEmpty(false);
+        }}
+        primary={
+          <>
+            <div className="field system-filter-search">
+              <label htmlFor="crm-search">Buscar no CRM</label>
+              <div className="input-with-icon">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  id="crm-search"
+                  className="input"
+                  type="search"
+                  placeholder="Empresa, segmento ou cidade"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </div>
+            </div>
+            <label className="system-filter-toggle" htmlFor="crm-hide-empty">
+              <input
+                id="crm-hide-empty"
+                type="checkbox"
+                checked={hideEmpty}
+                onChange={(event) => setHideEmpty(event.target.checked)}
+              />
+              <span><Filter size={15} /> Ocultar etapas vazias</span>
+            </label>
+          </>
+        }
+      />
 
       <div className="kanban kanban-enhanced">
         {filteredColumns.map((column) => (

@@ -21,7 +21,7 @@ const DEFAULT_FILTERS: OpportunityFilterValues = {
   search: "", category: "", city: "", district: "", state: "",
   minScore: "", maxScore: "", priority: "", confidence: "",
   recommendedService: "", status: "", hasWebsite: "", websiteHealth: "",
-  hasPhone: "", hasWhatsapp: "", hasInstagram: "", favorite: "",
+  hasPhone: "", hasWhatsapp: "", hasInstagram: "", hasEmail: "", favorite: "",
   minReviews: "", lastActivityFrom: "", lastActivityTo: "",
   noContactDays: "", sortBy: "score", sortOrder: "desc"
 };
@@ -67,6 +67,7 @@ export function OpportunitiesPage() {
     hasPhone: booleanParam(filters.hasPhone),
     hasWhatsapp: booleanParam(filters.hasWhatsapp),
     hasInstagram: booleanParam(filters.hasInstagram),
+    hasEmail: booleanParam(filters.hasEmail),
     favorite: booleanParam(filters.favorite),
     minReviews: numberParam(filters.minReviews),
     lastActivityFrom: filters.lastActivityFrom ? new Date(filters.lastActivityFrom) : undefined,

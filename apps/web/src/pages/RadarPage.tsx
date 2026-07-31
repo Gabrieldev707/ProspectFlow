@@ -4,19 +4,23 @@ import {
   Building2,
   CheckCircle2,
   Globe,
+  Map,
   MapPin,
   Phone,
   Radar,
   Search,
-  Sparkles
+  Sparkles,
+  Trash2
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import type { CompanyDTO, MarketOpportunityDTO, MarketRadarScanInput } from "@prospectflow/shared";
 import { ConfidenceBadge } from "../components/ConfidenceBadge.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
 import { RadarEvidenceDrawer } from "../components/RadarEvidenceDrawer.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import {
   useEnrichCompany,
+  useClearRadarHistory,
   useRadarJobStatus,
   useRadarCompanies,
   useRadarResults,
@@ -78,6 +82,48 @@ function categoryScore(
   );
 }
 
+/**
+ * Um lead só serve para abordagem se der para falar com ele. Website UNKNOWN
+ * nunca vira "lacuna digital": ausência não confirmada não é prova de falha.
+ */
+type LeadTier = "GAP" | "VERIFIED" | "UNVERIFIED" | "NO_CONTACT";
+
+function hasContact(company: CompanyDTO): boolean {
+  return Boolean(company.phone || company.whatsapp || company.email || company.instagramUrl);
+}
+
+function leadTier(company: CompanyDTO): LeadTier {
+  if (!hasContact(company)) return "NO_CONTACT";
+  if (company.websiteStatus === "NOT_FOUND_AFTER_SEARCH") return "GAP";
+  if (company.websiteStatus === "FOUND") return "VERIFIED";
+  return "UNVERIFIED";
+}
+
+const WEBSITE_VERACITY: Record<string, { label: string; tone: string }> = {
+  FOUND: { label: "Site verificado", tone: "is-verified" },
+  NOT_FOUND_AFTER_SEARCH: { label: "Sem site (confirmado)", tone: "is-gap" },
+  INACCESSIBLE: { label: "Site fora do ar", tone: "is-broken" },
+  JS_RENDER_REQUIRED: { label: "Site exige JS", tone: "is-broken" },
+  UNKNOWN: { label: "Site não verificado", tone: "is-unknown" }
+};
+
+type LeadFilter = "all" | "actionable" | "gap" | "verified";
+
+const LEAD_FILTERS: { id: LeadFilter; label: string; hint: string }[] = [
+  { id: "all", label: "Todas", hint: "Tudo que o worker trouxe" },
+  { id: "actionable", label: "Abordáveis", hint: "Tem telefone, WhatsApp, e-mail ou Instagram" },
+  { id: "gap", label: "Alvo: sem site", hint: "Contato + ausência de site confirmada" },
+  { id: "verified", label: "Site verificado", hint: "Contato + site confirmado de verdade" }
+];
+
+function matchesLeadFilter(company: CompanyDTO, filter: LeadFilter): boolean {
+  const tier = leadTier(company);
+  if (filter === "all") return true;
+  if (filter === "actionable") return tier !== "NO_CONTACT";
+  if (filter === "gap") return tier === "GAP";
+  return tier === "VERIFIED";
+}
+
 export function RadarPage() {
   const [preferences] = useState(loadProspectingPreferences);
   const [country, setCountry] = useState(preferences.country);
@@ -90,32 +136,35 @@ export function RadarPage() {
   const [submittedInput, setSubmittedInput] = useState<MarketRadarScanInput | null>(null);
   const [radarQuery, setRadarQuery] = useState<RadarDiscoverQuery | null>(null);
   const [phase2Categories, setPhase2Categories] = useState<string[]>([]);
+  const [phase2RunToken, setPhase2RunToken] = useState<string | null>(null);
   const [selectedOpportunityIds, setSelectedOpportunityIds] = useState<Set<string>>(new Set());
   const [selectedCompanyIds, setSelectedCompanyIds] = useState<Set<string>>(new Set());
   const [selectedCompany, setSelectedCompany] = useState<CompanyDTO | null>(null);
   const [batchEnriching, setBatchEnriching] = useState(false);
+  const [leadFilter, setLeadFilter] = useState<LeadFilter>("all");
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [activeScanPhase, setActiveScanPhase] = useState<1 | 2 | null>(null);
+  const [cleanupOpen, setCleanupOpen] = useState(false);
+  const [cleanupMessage, setCleanupMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const categories = useMemo(() => parseCategories(categoryInput), [categoryInput]);
   const startScan = useStartRadarScan();
+  const clearRadarHistory = useClearRadarHistory();
   const enrichCompany = useEnrichCompany();
-  const radarCompaniesQuery = useRadarCompanies(
-    submittedInput?.city ?? "",
-    phase2Categories,
-    phase2Categories.length > 0
-  );
-  const deepProcessing = phase2Categories.length > 0 && (
-    radarCompaniesQuery.isLoading ||
-    (radarCompaniesQuery.data?.length ?? 0) === 0 ||
-    (radarCompaniesQuery.data ?? []).some(({ company }) => company.enrichmentStatus === "PENDING")
-  );
   const radarJobQuery = useRadarJobStatus(activeJobId);
   const radarJob = radarJobQuery.data;
   const scanFailed = radarJob?.status === "FAILED";
   const scanPending = Boolean(activeJobId) && (
     !radarJob || radarJob.status === "PENDING" || radarJob.status === "RUNNING"
+  );
+  const radarCompaniesQuery = useRadarCompanies(
+    phase2RunToken,
+    phase2Categories.length > 0 && Boolean(phase2RunToken)
+  );
+  const deepStatus = radarCompaniesQuery.data?.status;
+  const deepProcessing = phase2Categories.length > 0 && !scanFailed && (
+    radarCompaniesQuery.isLoading || deepStatus === undefined || deepStatus === "PENDING" || deepStatus === "RUNNING"
   );
   const radarResults = useRadarResults(
     radarQuery,
@@ -128,12 +177,34 @@ export function RadarPage() {
     scanPending || opportunities.length < (radarQuery?.categories.length ?? 0)
   );
   const selectedWinners = winnerCategories(opportunities, selectedOpportunityIds);
+  const radarCompanyItems = useMemo(
+    () => radarCompaniesQuery.data?.items ?? [],
+    [radarCompaniesQuery.data]
+  );
+  const leadCounts = useMemo(
+    () => ({
+      all: radarCompanyItems.length,
+      actionable: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "actionable")).length,
+      gap: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "gap")).length,
+      verified: radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, "verified")).length
+    }),
+    [radarCompanyItems]
+  );
+  const visibleCompanies = useMemo(
+    () => radarCompanyItems.filter(({ company }) => matchesLeadFilter(company, leadFilter)),
+    [radarCompanyItems, leadFilter]
+  );
   const scanError = scanFailed
     ? radarJob.errorMessage ?? "O worker não conseguiu concluir esta varredura."
     : radarJobQuery.isError
       ? apiErrorMessage(radarJobQuery.error)
       : null;
-  const visibleError = error ?? scanError;
+  const deepError = deepStatus === "FAILED"
+    ? "O enriquecimento profundo encontrou uma falha. Tente novamente ou limpe esta execução."
+    : radarCompaniesQuery.isError
+      ? apiErrorMessage(radarCompaniesQuery.error)
+      : null;
+  const visibleError = error ?? scanError ?? deepError;
 
   const closeEvidence = useCallback(() => setSelectedCompany(null), []);
 
@@ -163,6 +234,7 @@ export function RadarPage() {
       return;
     }
     setError(null);
+    setCleanupMessage(null);
     setActiveJobId(null);
     setActiveScanPhase(1);
     const input = buildInput(categories, 0);
@@ -173,6 +245,7 @@ export function RadarPage() {
       setSubmittedInput(input);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
       setPhase2Categories([]);
+      setPhase2RunToken(null);
       setSelectedOpportunityIds(new Set());
       setSelectedCompanyIds(new Set());
     } catch (scanError) {
@@ -183,6 +256,7 @@ export function RadarPage() {
   const handlePhase2 = async () => {
     if (!submittedInput || selectedWinners.length === 0) return;
     setError(null);
+    setCleanupMessage(null);
     setActiveJobId(null);
     setActiveScanPhase(2);
     const input = { ...submittedInput, categories: selectedWinners, deepEnrichmentTopCategories: selectedWinners.length };
@@ -190,12 +264,35 @@ export function RadarPage() {
     try {
       const scan = await startScan.mutateAsync(input);
       setActiveJobId(scan.jobId);
+      setPhase2RunToken(scan.runToken);
       setSubmittedInput(input);
       setPhase2Categories(selectedWinners);
       setRadarQuery({ city: input.city, categories: input.categories, calculatedFrom });
       setSelectedCompanyIds(new Set());
     } catch (scanError) {
       setError(apiErrorMessage(scanError));
+    }
+  };
+
+  const handleClearHistory = async () => {
+    setError(null);
+    try {
+      const result = await clearRadarHistory.mutateAsync();
+      setSubmittedInput(null);
+      setRadarQuery(null);
+      setPhase2Categories([]);
+      setPhase2RunToken(null);
+      setSelectedOpportunityIds(new Set());
+      setSelectedCompanyIds(new Set());
+      setActiveJobId(null);
+      setActiveScanPhase(null);
+      setCleanupOpen(false);
+      setCleanupMessage(
+        `${result.deletedSearches} pesquisa(s), ${result.deletedMarketOpportunities} KPI(s) e ${result.deletedCompanies} empresa(s) de teste removidos.`
+      );
+    } catch (cleanupError) {
+      setCleanupOpen(false);
+      setError(apiErrorMessage(cleanupError));
     }
   };
 
@@ -253,6 +350,7 @@ export function RadarPage() {
       </header>
 
       {visibleError ? <div className="alert-error radar-alert" role="alert"><AlertCircle size={18} /> {visibleError}</div> : null}
+      {cleanupMessage ? <div className="alert-success radar-alert" role="status"><CheckCircle2 size={18} /> {cleanupMessage}</div> : null}
 
       <section className="card radar-filter-card" aria-labelledby="radar-filter-title">
         <div className="radar-filter-heading">
@@ -260,7 +358,12 @@ export function RadarPage() {
             <span className="radar-step-number">1</span>
             <div><h2 id="radar-filter-title">Defina o mercado</h2><p>Separe segmentos por vírgula para compará-los na mesma região.</p></div>
           </div>
-          <span className="badge badge-blue">10–20 empresas por segmento</span>
+          <div className="radar-filter-actions">
+            <span className="badge badge-blue">10–20 empresas por segmento</span>
+            <button type="button" className="btn btn-sm btn-danger" disabled={scanPending || deepProcessing || clearRadarHistory.isPending} onClick={() => setCleanupOpen(true)}>
+              <Trash2 size={14} /> Limpar Radar e dados de teste
+            </button>
+          </div>
         </div>
         <div className="radar-filter-grid">
           <div className="field"><label htmlFor="radar-country">País</label><input id="radar-country" className="input" value={country} onChange={(event) => setCountry(event.target.value)} /></div>
@@ -365,29 +468,93 @@ export function RadarPage() {
             <LoadingState label="Preparando empresas vencedoras..." />
           ) : radarCompaniesQuery.isError ? (
             <ErrorState message={apiErrorMessage(radarCompaniesQuery.error)} onRetry={() => void radarCompaniesQuery.refetch()} />
-          ) : (radarCompaniesQuery.data?.length ?? 0) === 0 ? (
-            <EmptyState title="Worker preparando os leads" description="As empresas aparecerão automaticamente assim que as categorias vencedoras forem persistidas no CRM." />
+          ) : deepStatus === "FAILED" ? (
+            <ErrorState message={deepError ?? "O enriquecimento profundo falhou."} onRetry={() => void handlePhase2()} />
+          ) : (radarCompaniesQuery.data?.items.length ?? 0) === 0 ? (
+            <EmptyState title={deepProcessing ? "Worker preparando os leads" : "Nenhuma empresa encontrada nesta execução"} description={deepProcessing ? "As empresas aparecerão automaticamente assim que a pesquisa profunda for persistida." : "Tente outra categoria ou aumente o raio da busca."} />
           ) : (
-            <div className="radar-company-list">
-              {radarCompaniesQuery.data?.map(({ company, radarCategory }) => {
-                const opportunity = categoryScore(radarCategory, opportunities);
-                return (
-                  <article key={company.id} className="radar-company-row">
-                    <label className="radar-company-check"><input type="checkbox" checked={selectedCompanyIds.has(company.id)} onChange={() => toggleCompany(company.id)} /><span className="sr-only">Selecionar {company.name}</span></label>
-                    <span className="radar-company-avatar">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
-                    <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
-                    <div className="radar-company-contacts"><span className={company.phone || company.whatsapp ? "is-confirmed" : ""}><Phone size={14} /> {company.phone || company.whatsapp || "Contato UNKNOWN"}</span><span className={company.websiteUrl ? "is-confirmed" : ""}><Globe size={14} /> {company.websiteUrl ? "Website encontrado" : "Website UNKNOWN"}</span></div>
-                    <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
-                    <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
-                  </article>
-                );
-              })}
-            </div>
+            <>
+              <div className="radar-lead-filters" role="group" aria-label="Filtrar qualidade dos leads">
+                {LEAD_FILTERS.map(({ id, label, hint }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    title={hint}
+                    aria-pressed={leadFilter === id}
+                    className={leadFilter === id ? "is-active" : ""}
+                    onClick={() => setLeadFilter(id)}
+                  >
+                    {label} <span className="radar-lead-count">{leadCounts[id]}</span>
+                  </button>
+                ))}
+                <p className="radar-lead-hint">
+                  {leadFilter === "gap"
+                    ? "Contato confirmado e ausência de site comprovada — o alvo ideal para vender presença digital."
+                    : leadFilter === "verified"
+                      ? "Site confirmado de verdade: abordagem de redesign, SEO ou automação."
+                      : leadFilter === "actionable"
+                        ? "Dá para falar com a empresa hoje. Website ainda pode estar não verificado."
+                        : "UNKNOWN não é lacuna: só contamos como \"sem site\" quando a ausência foi confirmada."}
+                </p>
+              </div>
+
+              {visibleCompanies.length === 0 ? (
+                <EmptyState
+                  title="Nenhuma empresa neste filtro"
+                  description="Os dados coletados não atingem este nível de qualidade. Tente 'Todas' para ver o que veio da varredura."
+                  action={<button type="button" className="btn btn-sm" onClick={() => setLeadFilter("all")}>Ver todas</button>}
+                />
+              ) : (
+                <div className="radar-company-list">
+                  {visibleCompanies.map(({ company, radarCategory }) => {
+                    const opportunity = categoryScore(radarCategory, opportunities);
+                    const veracity = WEBSITE_VERACITY[company.websiteStatus] ?? WEBSITE_VERACITY.UNKNOWN!;
+                    const contact = company.phone || company.whatsapp || company.email || company.instagramUrl;
+                    return (
+                      <article key={company.id} className={`radar-company-row tier-${leadTier(company).toLowerCase()}`}>
+                        <label className="radar-company-check"><input type="checkbox" checked={selectedCompanyIds.has(company.id)} onChange={() => toggleCompany(company.id)} /><span className="sr-only">Selecionar {company.name}</span></label>
+                        <span className="radar-company-avatar">{company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
+                        <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
+                        <div className="radar-company-contacts">
+                          <span className={contact ? "is-confirmed" : ""}><Phone size={14} /> {contact ?? "Sem contato"}</span>
+                          <span className={`radar-veracity ${veracity.tone}`}><Globe size={14} /> {veracity.label}</span>
+                        </div>
+                        <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
+                        <div className="radar-company-actions">
+                          {company.googleMapsUrl ? (
+                            <a
+                              className="radar-maps-button"
+                              href={company.googleMapsUrl}
+                              target="_blank"
+                              rel="noreferrer noopener"
+                              title="Conferir contatos e site no Google Maps"
+                            >
+                              <Map size={15} /> Google Maps
+                            </a>
+                          ) : null}
+                          <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              )}
+            </>
           )}
         </section>
       ) : null}
 
       <RadarEvidenceDrawer company={selectedCompany} onClose={closeEvidence} />
+      <ConfirmDialog
+        open={cleanupOpen}
+        title="Limpar histórico do Radar?"
+        description="Isso removerá pesquisas do Radar, pesquisas de demonstração, KPIs de mercado e empresas que não pertencem a nenhuma pesquisa real. Dados compartilhados e contatos manuais serão preservados."
+        confirmLabel="Limpar dados do Radar"
+        tone="danger"
+        loading={clearRadarHistory.isPending}
+        onClose={() => setCleanupOpen(false)}
+        onConfirm={() => void handleClearHistory()}
+      />
     </main>
   );
 }

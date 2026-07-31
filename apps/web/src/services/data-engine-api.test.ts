@@ -2,10 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { AxiosAdapter } from "axios";
 import { api } from "../lib/api.js";
 import {
+  clearMarketRadarHistory,
   enrichCompany,
   getMarketRadarJobStatus,
   listCompanyEvidence,
   listMarketRadarResults,
+  listRadarCompanies,
   startMarketRadarScan
 } from "./data-engine-api.js";
 
@@ -50,15 +52,19 @@ describe("Data Engine API client", () => {
       calculatedFrom: new Date("2026-07-12T12:00:00.000Z")
     });
     await getMarketRadarJobStatus("radar-job-1");
+    await listRadarCompanies("1058f4ba-f5e4-4f35-9ad0-cb20fa3705cf");
     await enrichCompany({ companyId: "company-1" });
     await listCompanyEvidence("company-1", { page: 1, perPage: 100 });
+    await clearMarketRadarHistory();
 
     expect(calls.map((call) => [call.method, call.url])).toEqual([
       ["post", "/data/market-radar/scan"],
       ["get", "/data/market-radar/results"],
       ["get", "/data/market-radar/jobs/radar-job-1"],
+      ["get", "/data/market-radar/runs/1058f4ba-f5e4-4f35-9ad0-cb20fa3705cf/companies"],
       ["post", "/data/enrich"],
-      ["get", "/data/evidence/company-1"]
+      ["get", "/data/evidence/company-1"],
+      ["delete", "/data/market-radar/history"]
     ]);
     expect(calls[1]?.params).toEqual({
       city: "São Paulo",

@@ -1,7 +1,12 @@
-import type {
-  HermesApprovalDTO,
-  HermesApproveActionInput,
-  HermesRejectActionInput
+import {
+  externalHref,
+  mailtoHref,
+  resolveWhatsappTarget,
+  telHref,
+  whatsappHref,
+  type HermesApprovalDTO,
+  type HermesApproveActionInput,
+  type HermesRejectActionInput
 } from "@prospectflow/shared";
 import { api } from "../lib/api.js";
 
@@ -27,20 +32,25 @@ export async function rejectHermesAction(
   return (await api.post<HermesApprovalDTO>(`/hermes/approvals/${approvalId}/reject`, input)).data;
 }
 
+/**
+ * Todos os links passam pelos construtores de @prospectflow/shared: eles são os
+ * únicos que sabem que um telefone brasileiro precisa do 55 antes de virar um
+ * wa.me, e que `tel:(11) 98765-4321` não é uma URI válida.
+ */
 export function hermesContactHref(approval: HermesApprovalDTO, message: string): string | null {
-  const encoded = encodeURIComponent(message);
+  const { company } = approval;
   switch (approval.decision.recommendedChannel) {
     case "WHATSAPP": {
-      const number = (approval.company.whatsapp ?? approval.company.phone ?? "").replace(/\D/g, "");
-      return number ? `https://wa.me/${number}?text=${encoded}` : null;
+      // O mesmo resolvedor que o decision-engine usou para escolher o canal —
+      // se ele disse WHATSAPP, existe número aqui (inclusive o celular inferido).
+      const target = resolveWhatsappTarget(company);
+      return target ? whatsappHref(target.number, message) : null;
     }
     case "INSTAGRAM":
-      return approval.company.instagramUrl;
+      return externalHref(company.instagramUrl);
     case "EMAIL":
-      return approval.company.email ? `mailto:${approval.company.email}?body=${encoded}` : null;
-    case "PHONE": {
-      const phone = approval.company.phone?.replace(/[^\d+]/g, "");
-      return phone ? `tel:${phone}` : null;
-    }
+      return mailtoHref(company.email, message);
+    case "PHONE":
+      return telHref(company.phone);
   }
 }

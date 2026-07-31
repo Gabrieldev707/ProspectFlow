@@ -20,6 +20,7 @@ import {
 } from "@prospectflow/shared";
 import { SearchStatusBadge } from "../components/badges.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { FilterPanel } from "../components/FilterPanel.js";
 import { Pagination } from "../components/Pagination.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import { api, apiErrorMessage } from "../lib/api.js";
@@ -161,9 +162,15 @@ export function SearchesPage() {
       {actionError ? <div className="alert-error" role="alert">{actionError}</div> : null}
       {actionSuccess ? <div className="alert-success" role="status"><CheckCircle2 size={16} />{actionSuccess}</div> : null}
 
-      <section className="card filter-card" aria-label="Filtros de pesquisas">
-        <div className="card-body">
-          <div className="filter-bar filter-bar-enhanced">
+      <FilterPanel
+        compact
+        title="Encontrar no histórico"
+        description="Busque por contexto ou acompanhe um estado específico da coleta."
+        activeCount={Number(Boolean(search)) + Number(Boolean(status))}
+        resultLabel={`${visibleSearches.length} nesta página`}
+        onClear={clearFilters}
+        primary={
+          <>
             <div className="field grow">
               <label htmlFor="searches-search">Buscar pesquisa</label>
               <div className="input-with-icon">
@@ -195,13 +202,9 @@ export function SearchesPage() {
                 ))}
               </select>
             </div>
-            <button type="button" className="btn" onClick={clearFilters} disabled={!filtersActive}>
-              <RotateCcw size={15} />
-              Limpar
-            </button>
-          </div>
-        </div>
-      </section>
+          </>
+        }
+      />
 
       <section className="card searches-card">
         <div className="card-header companies-card-header">
@@ -246,6 +249,7 @@ export function SearchesPage() {
                       ? Math.round((item.processedCompanies / item.totalCompanies) * 100)
                       : item.status === SearchStatus.COMPLETED ? 100 : 0;
                     const isActing = actionMutation.isPending && actionMutation.variables?.id === item.id;
+                    const isRadarSearch = item.name.startsWith("Radar:");
 
                     return (
                       <tr key={item.id}>
@@ -274,13 +278,13 @@ export function SearchesPage() {
                         <td className="muted">{formatDate(item.createdAt)}</td>
                         <td>
                           <div className="inline-actions search-actions">
-                            {(item.status === SearchStatus.DRAFT || item.status === SearchStatus.COMPLETED) ? (
+                            {!isRadarSearch && (item.status === SearchStatus.DRAFT || item.status === SearchStatus.COMPLETED) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Executar ${item.name}`} title="Executar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "run" })}><Play size={15} /></button>
                             ) : null}
                             {(item.status === SearchStatus.QUEUED || item.status === SearchStatus.RUNNING) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Cancelar ${item.name}`} title="Cancelar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "cancel" })}><XCircle size={15} /></button>
                             ) : null}
-                            {(item.status === SearchStatus.FAILED || item.status === SearchStatus.CANCELLED) ? (
+                            {!isRadarSearch && (item.status === SearchStatus.FAILED || item.status === SearchStatus.CANCELLED) ? (
                               <button type="button" className="btn-icon btn" aria-label={`Reprocessar ${item.name}`} title="Reprocessar" disabled={isActing} onClick={() => actionMutation.mutate({ id: item.id, action: "retry" })}><RotateCcw size={15} /></button>
                             ) : null}
                             {item.status !== SearchStatus.RUNNING && item.status !== SearchStatus.QUEUED ? (
@@ -312,6 +316,7 @@ export function SearchesPage() {
         description={pendingDelete ? `A pesquisa “${pendingDelete.name}”, suas empresas exclusivas, oportunidades, análises, atividades de CRM e propostas serão removidas permanentemente. Empresas usadas em outras pesquisas serão preservadas. O extrato de créditos continuará disponível para auditoria.` : ""}
         confirmLabel="Excluir pesquisa"
         tone="danger"
+        consequence="A exclusão dos dados exclusivos desta pesquisa não poderá ser desfeita."
         loading={
           actionMutation.isPending &&
           actionMutation.variables?.action === "delete" &&

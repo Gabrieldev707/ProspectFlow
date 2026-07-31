@@ -34,6 +34,7 @@ enum SearchStatus {
 enum SearchDataSource {
   GOOGLE_PLACES
   GEOAPIFY
+  RECEITA_FEDERAL
   MOCK
   IMPORTED
 }
@@ -509,6 +510,7 @@ model CompanyEvidence {
 model MarketOpportunity {
   id                          String          @id @default(cuid())
   organizationId              String
+  runToken                    String?
   city                        String
   category                    String
   companiesFound              Int
@@ -534,6 +536,7 @@ model MarketOpportunity {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@index([organizationId, city, opportunityScore(sort: Desc)])
+  @@index([organizationId, runToken])
   @@map("market_opportunities")
 }
 
@@ -1009,4 +1012,47 @@ model JobRecord {
   @@unique([queue, jobId])
   @@index([organizationId, status])
   @@map("job_records")
+}
+
+// ---------------------------------------------------------------------------
+// Receita Federal — Dados Abertos do CNPJ
+//
+// Tabela de REFERÊNCIA (fonte), não entidade de negócio: não pertence a uma
+// organização e não é o CRM. É o censo oficial de empresas brasileiras, do
+// qual o Radar descobre candidatos.
+//
+// Carregada com recorte: Brasil inteiro, porém apenas os CNAEs prospectáveis.
+// Sem o filtro seriam ~60M de estabelecimentos — 95% irrelevantes.
+// ---------------------------------------------------------------------------
+
+model ReceitaEstabelecimento {
+  cnpj              String   @id @db.VarChar(14)
+  cnpjBasico        String   @db.VarChar(8)
+  razaoSocial       String
+  nomeFantasia      String?
+  /// Nome usado para casar com registros já existentes (Geoapify).
+  normalizedName    String
+  cnaePrincipal     String   @db.VarChar(7)
+  /// "02" = ATIVA. Só carregamos ativas, mas guardamos para auditoria.
+  situacaoCadastral String   @db.VarChar(2)
+  dataSituacao      DateTime?
+  logradouro        String?
+  numero            String?
+  complemento       String?
+  bairro            String?
+  municipio         String
+  /// Código IBGE do município, como vem na Receita.
+  municipioCodigo   String?  @db.VarChar(7)
+  uf                String   @db.VarChar(2)
+  cep               String?  @db.VarChar(8)
+  telefone1         String?
+  telefone2         String?
+  email             String?
+  importedAt        DateTime @default(now())
+
+  /// Consulta principal do Radar: cidade + segmento.
+  @@index([uf, municipio, cnaePrincipal])
+  @@index([cnaePrincipal])
+  @@index([normalizedName, municipio])
+  @@map("receita_estabelecimentos")
 }

@@ -6,6 +6,7 @@ import {
   Globe,
   Instagram,
   Mail,
+  Map,
   MapPin,
   MessageCircle,
   Phone,
@@ -528,6 +529,19 @@ export function CompanyDetailPage() {
                   <Instagram size={15} />
                   <a href={company.instagramUrl} target="_blank" rel="noreferrer">
                     Instagram
+                  </a>
+                </div>
+              ) : null}
+              {company.googleMapsUrl ? (
+                <div className="info-row">
+                  <Map size={15} />
+                  <a
+                    href={company.googleMapsUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Conferir contatos e site na ficha do Google Maps"
+                  >
+                    Abrir no Google Maps
                   </a>
                 </div>
               ) : null}

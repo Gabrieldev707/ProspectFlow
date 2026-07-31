@@ -40,8 +40,8 @@ export const queryKeys = {
     all: ["radar"] as const,
     discover: (city: string, segment: string) =>
       ["radar-discover", city, segment] as const,
-    companies: (city: string, categories: string[]) =>
-      ["radar", "companies", city, [...categories].sort()] as const,
+    companies: (runToken: string) =>
+      ["radar", "companies", runToken] as const,
     evidence: (companyId: string) => ["radar", "evidence", companyId] as const
   },
   hermes: {

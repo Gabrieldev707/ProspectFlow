@@ -10,12 +10,14 @@ const CompaniesPage = lazy(() => import("./pages/CompaniesPage.js").then((module
 const CompanyDetailPage = lazy(() => import("./pages/CompanyDetailPage.js").then((module) => ({ default: module.CompanyDetailPage })));
 const CRMPage = lazy(() => import("./pages/CRMPage.js").then((module) => ({ default: module.CRMPage })));
 const HermesApprovalsPage = lazy(() => import("./pages/HermesApprovalsPage.js").then((module) => ({ default: module.HermesApprovalsPage })));
+const LearningPage = lazy(() => import("./pages/LearningPage.js").then((module) => ({ default: module.LearningPage })));
 const LoginPage = lazy(() => import("./pages/LoginPage.js").then((module) => ({ default: module.LoginPage })));
 const NewSearchPage = lazy(() => import("./pages/NewSearchPage.js").then((module) => ({ default: module.NewSearchPage })));
 const OpportunitiesPage = lazy(() => import("./pages/OpportunitiesPage.js").then((module) => ({ default: module.OpportunitiesPage })));
 const NewProposalPage = lazy(() => import("./pages/NewProposalPage.js").then((module) => ({ default: module.NewProposalPage })));
 const ProposalEditorPage = lazy(() => import("./pages/ProposalEditorPage.js").then((module) => ({ default: module.ProposalEditorPage })));
 const ProposalsPage = lazy(() => import("./pages/ProposalsPage.js").then((module) => ({ default: module.ProposalsPage })));
+const QuotePage = lazy(() => import("./pages/QuotePage.js").then((module) => ({ default: module.QuotePage })));
 const RadarPage = lazy(() => import("./pages/RadarPage.js").then((module) => ({ default: module.RadarPage })));
 const RegisterPage = lazy(() => import("./pages/RegisterPage.js").then((module) => ({ default: module.RegisterPage })));
 const SearchDetailPage = lazy(() => import("./pages/SearchDetailPage.js").then((module) => ({ default: module.SearchDetailPage })));
@@ -110,6 +112,8 @@ export function App() {
               <Route path="companies/:companyId" element={<CompanyDetailPage />} />
               <Route path="crm" element={<CRMPage />} />
               <Route path="approvals" element={<HermesApprovalsPage />} />
+              <Route path="learning" element={<LearningPage />} />
+              <Route path="quote" element={<QuotePage />} />
               <Route path="proposals" element={<ProposalsPage />} />
               <Route path="proposals/new" element={<NewProposalPage />} />
               <Route path="proposals/:proposalId" element={<ProposalEditorPage />} />

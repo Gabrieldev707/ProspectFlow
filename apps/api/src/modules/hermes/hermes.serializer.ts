@@ -1,5 +1,6 @@
 import {
   hermesContactDecisionSchema,
+  resolveWhatsappTarget,
   type HermesApprovalDTO,
   type HermesContactDecisionDTO
 } from "@prospectflow/shared";
@@ -48,9 +49,26 @@ function decisionFromPayload(payload: unknown): HermesContactDecisionDTO | null 
   return parsed.success ? parsed.data : null;
 }
 
+/**
+ * A confiança do canal é DERIVADA da empresa — nunca lida do payload gravado.
+ *
+ * Dois motivos. Primeiro, as decisões já persistidas não têm o campo, e o default
+ * do schema ("CONFIRMED") mentiria justamente sobre os leads inferidos. Segundo,
+ * derivar mantém a flag viva: se amanhã um scan de site confirmar o WhatsApp
+ * daquela empresa, a aprovação deixa de ser "inferida" sozinha, em vez de ficar
+ * presa a um retrato do passado.
+ */
+function channelConfidenceFor(
+  channel: string,
+  company: ApprovalRecord["company"]
+): HermesContactDecisionDTO["channelConfidence"] {
+  if (channel !== "WHATSAPP") return "CONFIRMED";
+  return resolveWhatsappTarget(company)?.confirmed === false ? "INFERRED" : "CONFIRMED";
+}
+
 export function serializeHermesApproval(record: ApprovalRecord): HermesApprovalDTO {
   const payloadDecision = decisionFromPayload(record.payload);
-  const decision: HermesContactDecisionDTO = payloadDecision ?? hermesContactDecisionSchema.parse({
+  const baseDecision: HermesContactDecisionDTO = payloadDecision ?? hermesContactDecisionSchema.parse({
     opportunityId: record.opportunityId,
     priority: record.decision.priority,
     recommendedAction: record.decision.recommendedAction,
@@ -75,6 +93,11 @@ export function serializeHermesApproval(record: ApprovalRecord): HermesApprovalD
     risks: record.decision.risks,
     requiresApproval: true
   });
+
+  const decision: HermesContactDecisionDTO = {
+    ...baseDecision,
+    channelConfidence: channelConfidenceFor(baseDecision.recommendedChannel, record.company)
+  };
 
   return {
     id: record.id,

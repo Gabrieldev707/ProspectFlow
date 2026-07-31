@@ -1,7 +1,9 @@
 import { getPrisma, type Prisma } from "@prospectflow/database";
 import {
+  DEFAULT_PRICING_POLICY,
   OPPORTUNITY_STATUS_LABELS,
   OpportunityStatus,
+  quotePrice,
   type ProposalStatus,
   type CreateProposalInput,
   type CreateProposalItemInput,
@@ -399,23 +401,53 @@ export class ProposalService {
 
     this.assertEditable(proposal.status);
 
+    // O preço continua sendo do operador — o que muda é o ponto de partida.
+    //
+    // Antes, todo item nascia em zero e a proposta saía com "Investimento total
+    // R$ 0,00" até alguém digitar valor por valor. O catálogo já tem a âncora
+    // (`targetPrice`) e o piso (custo/hora × horas × margem), e o Hermes já
+    // usava essa mesma conta na abordagem — mas a proposta ignorava.
+    //
+    // Agora o pacote entra como UMA linha precificada pela âncora do catálogo,
+    // e os entregáveis continuam listados a zero: eles são o QUE ESTÁ INCLUSO,
+    // não itens vendidos avulso. Precificar página por página convidaria o
+    // cliente a remover páginas para baixar o preço.
+    //
+    // Serviço não vendido ou que exige revisão manual não recebe âncora: nesse
+    // caso o zero é a resposta honesta, e o operador precifica.
+    const policy = DEFAULT_PRICING_POLICY;
+    const quote = quotePrice(proposal.selectedService);
+    const anchor = quote.sold && !quote.requiresManualReview ? quote.suggested : 0;
+
     await this.prisma.$transaction(async (tx) => {
       await tx.proposalItem.deleteMany({ where: { proposalId: proposal.id } });
       await tx.proposalTimelineItem.deleteMany({ where: { proposalId: proposal.id } });
 
-      // Prices are ALWAYS user-defined: suggested items start at zero.
       await tx.proposalItem.createMany({
-        data: suggestion.items.map((item, index) => ({
-          proposalId: proposal.id,
-          type: item.type,
-          name: item.name,
-          description: item.description,
-          quantity: 1,
-          unitPrice: 0,
-          total: 0,
-          included: item.type !== "OPTIONAL",
-          position: index + 1
-        }))
+        data: [
+          {
+            proposalId: proposal.id,
+            type: "SERVICE" as const,
+            name: quote.serviceLabel,
+            description: "Pacote fechado — os itens abaixo estão inclusos.",
+            quantity: 1,
+            unitPrice: anchor,
+            total: anchor,
+            included: true,
+            position: 1
+          },
+          ...suggestion.items.map((item, index) => ({
+            proposalId: proposal.id,
+            type: item.type,
+            name: item.name,
+            description: item.description,
+            quantity: 1,
+            unitPrice: 0,
+            total: 0,
+            included: item.type !== "OPTIONAL",
+            position: index + 2
+          }))
+        ]
       });
 
       await tx.proposalTimelineItem.createMany({
@@ -426,6 +458,35 @@ export class ProposalService {
           estimatedDays: phase.estimatedDays,
           position: index + 1
         }))
+      });
+
+      // Condicoes comerciais vindas da politica de preco.
+      //
+      // Sem elas a proposta terminava no valor total e nada mais: o cliente
+      // lia "R$ 2.800,00" e perguntava no WhatsApp quando fica pronto e como
+      // paga — jogando fora a ancoragem que a proposta deveria ter feito.
+      //
+      // O prazo sai da soma do cronograma que acabou de ser gravado, entao
+      // acompanha o escopo em vez de ser um numero solto.
+      const prazo = suggestion.timeline.reduce(
+        (soma, fase) => soma + (fase.estimatedDays ?? 0),
+        0
+      );
+      const entrada = anchor * (policy.upfrontPercentage / 100);
+      const saldo = anchor - entrada;
+
+      await tx.proposal.update({
+        where: { id: proposal.id },
+        data: {
+          deliveryDays: prazo > 0 ? prazo : null,
+          // Servico sem ancora (revisao manual) nao recebe condicao de
+          // pagamento: parcelar um valor que ainda nao existe seria ficcao.
+          upfrontPercentage: anchor > 0 ? policy.upfrontPercentage : null,
+          installmentCount: anchor > 0 ? policy.maxInstallments : null,
+          installmentValue: anchor > 0 ? saldo / policy.maxInstallments : null,
+          maintenanceValue:
+            anchor > 0 ? policy.maintenanceMonthly + policy.hostingMonthly : null
+        }
       });
 
       await tx.proposalEvent.create({

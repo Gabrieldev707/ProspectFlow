@@ -20,11 +20,10 @@ describe("CRM intelligence query keys", () => {
       "São Paulo",
       "Clínicas|Odontologia"
     ]);
-    expect(queryKeys.radar.companies("São Paulo", ["Odontologia", "Clínicas"])).toEqual([
+    expect(queryKeys.radar.companies("run-token-1")).toEqual([
       "radar",
       "companies",
-      "São Paulo",
-      ["Clínicas", "Odontologia"]
+      "run-token-1"
     ]);
   });
 

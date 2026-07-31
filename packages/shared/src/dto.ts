@@ -109,6 +109,32 @@ export interface CompanyDTO {
   createdAt: string;
 }
 
+export type RadarRunStatus = "PENDING" | "RUNNING" | "COMPLETED" | "FAILED";
+
+export interface RadarRunCompaniesDTO {
+  runToken: string;
+  status: RadarRunStatus;
+  searches: Array<{
+    id: string;
+    category: string;
+    status: SearchStatus;
+    totalCompanies: number;
+    processedCompanies: number;
+  }>;
+  items: Array<{
+    company: CompanyDTO;
+    radarCategory: string;
+  }>;
+}
+
+export interface RadarCleanupDTO {
+  deletedSearches: number;
+  deletedDemoSearches: number;
+  deletedMarketOpportunities: number;
+  deletedCompanies: number;
+  preservedSharedCompanies: number;
+}
+
 export interface CompanyEvidenceDTO {
   id: string;
   companyId: string;

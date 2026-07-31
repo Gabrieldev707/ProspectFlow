@@ -47,4 +47,31 @@ describe("mapNicheToGeoapifyCategories", () => {
       DEFAULT_GEOAPIFY_CATEGORIES
     );
   });
+
+  it("não confunde 'barbearia' com 'bar' (palavra curta dentro de palavra maior)", () => {
+    const categories = mapNicheToGeoapifyCategories("Barbearia");
+    expect(categories).toContain("service.beauty");
+    expect(categories).not.toContain("catering.bar");
+    expect(categories).not.toContain("catering.pub");
+  });
+
+  it("ainda mapeia 'bar' de verdade quando é a palavra inteira", () => {
+    expect(mapNicheToGeoapifyCategories("Bares e pubs")).toEqual(
+      expect.arrayContaining(["catering.bar", "catering.pub"])
+    );
+  });
+
+  it("não deixa palavras curtas casarem dentro de palavras não relacionadas", () => {
+    // "spa" dentro de "espaço", "pub" dentro de "publicidade",
+    // "moda" dentro de "acomodação".
+    expect(mapNicheToGeoapifyCategories("Espaço de coworking")).not.toContain(
+      "service.beauty"
+    );
+    expect(mapNicheToGeoapifyCategories("Agência de publicidade")).not.toContain(
+      "catering.pub"
+    );
+    expect(mapNicheToGeoapifyCategories("Acomodações")).not.toContain(
+      "commercial.clothing"
+    );
+  });
 });

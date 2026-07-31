@@ -1,4 +1,7 @@
-import { type RegisterEvidenceInput } from "@prospectflow/database";
+import {
+  InvalidEvidenceValueError,
+  type RegisterEvidenceInput
+} from "@prospectflow/database";
 import {
   ConfidenceLevel,
   EvidenceField,
@@ -64,16 +67,50 @@ export function providerEvidenceCandidates(
   return candidates;
 }
 
+export interface ProviderEvidenceResult {
+  registered: number;
+  /** Campos descartados por valor inválido — problema do DADO, não do sistema. */
+  skipped: { field: string; value: string; reason: string }[];
+}
+
+/**
+ * Registra as evidências do provider, campo a campo.
+ *
+ * O loop é isolado por candidato de propósito: um telefone 0800, um DDD que não
+ * existe ou um CNPJ com dígito verificador errado são DADO RUIM DA FONTE — coisa
+ * rotineira em OSM e na Receita. Antes, a exceção de validação abortava o laço e
+ * derrubava o enriquecimento inteiro da empresa por causa de um único campo.
+ *
+ * Só InvalidEvidenceValueError é tolerado. Falha de banco ou de rede continua
+ * subindo: engolir isso esconderia uma quebra real atrás de um "lead sem dados".
+ */
 export async function registerProviderEvidence(
   registrar: EvidenceRegistrar,
   context: ProviderEvidenceContext,
   company: ExternalCompany
-): Promise<void> {
+): Promise<ProviderEvidenceResult> {
+  const result: ProviderEvidenceResult = { registered: 0, skipped: [] };
+
   for (const candidate of providerEvidenceCandidates(company)) {
-    await registrar.registerEvidence({
-      ...context,
-      providerRecordId: company.externalId,
-      candidate
-    });
+    try {
+      await registrar.registerEvidence({
+        ...context,
+        providerRecordId: company.externalId,
+        candidate
+      });
+      result.registered += 1;
+    } catch (error) {
+      if (error instanceof InvalidEvidenceValueError) {
+        result.skipped.push({
+          field: candidate.field,
+          value: candidate.value,
+          reason: error.message
+        });
+        continue;
+      }
+      throw error;
+    }
   }
+
+  return result;
 }

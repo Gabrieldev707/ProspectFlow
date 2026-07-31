@@ -61,6 +61,10 @@ export const marketRadarJobParamsSchema = z.object({
   jobId: z.string().trim().min(1).max(240)
 });
 
+export const marketRadarRunParamsSchema = z.object({
+  runToken: z.string().uuid()
+});
+
 export const marketRadarResultsQuerySchema = z.object({
   city: z.string().trim().min(2).max(120),
   categories: z

@@ -50,6 +50,29 @@ function toStringArray(value: unknown): string[] {
 }
 
 /**
+ * Sinais que existem para o OPERADOR pontuar o lead e não dizem nada ao cliente.
+ *
+ * "Telefone disponível" é informação para o Radar decidir se dá para abordar.
+ * Impressa numa proposta, vira uma frase sem sentido para quem a recebe — e
+ * expõe o mecanismo interno da ferramenta.
+ */
+const INTERNAL_ONLY_SIGNALS = [
+  /telefone dispon/i,
+  /whatsapp dispon/i,
+  /e-?mail dispon/i,
+  /instagram dispon/i,
+  /endere[çc]o (completo|dispon)/i,
+  /empresa ativa/i,
+  /neg[óo]cio (ativo|operacional)/i,
+  /situa[çc][ãa]o cadastral/i,
+  /dados de contato/i
+];
+
+function isClientFacingSignal(reason: string): boolean {
+  return !INTERNAL_ONLY_SIGNALS.some((pattern) => pattern.test(reason));
+}
+
+/**
  * "Sistema" content engine (spec observation: no AI in this version).
  * Every sentence is derived from data stored in the database — nothing is
  * invented: no follower counts, no traffic, no revenue, no market shares.
@@ -118,9 +141,16 @@ export class ProposalContentService {
     }
 
     if (opportunity) {
-      const reasons = toStringArray(opportunity.reasonsJson);
+      // Os `reasons` da oportunidade são sinais do MOTOR DE SCORE, escritos
+      // para quem opera a ferramenta: "Empresa ativa", "Telefone disponível",
+      // "Email disponível". Numa proposta eles viram constrangimento — dizer ao
+      // dono da clínica que "identificamos que você tem telefone" não é
+      // diagnóstico, é ruído, e denuncia que o texto foi montado por robô.
+      //
+      // Só sobrevive o que o CLIENTE reconhece como problema dele.
+      const reasons = toStringArray(opportunity.reasonsJson).filter(isClientFacingSignal);
       if (reasons.length > 0) {
-        lines.push("Sinais comerciais identificados na prospecção:");
+        lines.push("Pontos observados na análise:");
         for (const reason of reasons.slice(0, 6)) {
           lines.push(`• ${reason}`);
         }

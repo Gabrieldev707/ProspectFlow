@@ -72,7 +72,23 @@ export function HermesApprovalsPage() {
                   </div>
                   <div className="hermes-company-heading"><span>{approval.company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span><div><h3>{approval.company.name}</h3><p>{approval.summary}</p></div></div>
                   <div className="hermes-card-recommendation"><Bot size={17} /><p>{approval.decision.approach.mainArgument}</p></div>
-                  <div className="hermes-card-facts"><div><span>Canal</span><strong>{CHANNEL_LABELS[approval.decision.recommendedChannel]}</strong></div><div><span>Serviço</span><strong>{approval.decision.recommendedService.replaceAll("_", " ")}</strong></div><div><span>Faixa</span><strong>{price ? formatCurrencyRange(price.min, price.max) : "A definir"}</strong></div></div>
+                  <div className="hermes-card-facts">
+                    <div>
+                      <span>Canal</span>
+                      <strong
+                        title={
+                          approval.decision.channelConfidence === "INFERRED"
+                            ? "Celular — WhatsApp não confirmado por nenhuma fonte"
+                            : undefined
+                        }
+                      >
+                        {CHANNEL_LABELS[approval.decision.recommendedChannel]}
+                        {approval.decision.channelConfidence === "INFERRED" ? " ?" : ""}
+                      </strong>
+                    </div>
+                    <div><span>Serviço</span><strong>{approval.decision.recommendedService.replaceAll("_", " ")}</strong></div>
+                    <div><span>Faixa</span><strong>{price ? formatCurrencyRange(price.min, price.max) : "A definir"}</strong></div>
+                  </div>
                   <p className="hermes-draft-preview">“{approval.decision.messageDraft}”</p>
                   <button type="button" className="btn btn-primary hermes-review-button" onClick={() => setSelected(approval)}>Revisar abordagem <ArrowRight size={16} /></button>
                 </article>

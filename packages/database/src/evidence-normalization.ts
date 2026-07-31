@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { EvidenceField, type EvidenceField as EvidenceFieldType } from "@prospectflow/shared";
+import {
+  EvidenceField,
+  toE164BR,
+  type EvidenceField as EvidenceFieldType
+} from "@prospectflow/shared";
 
 export class InvalidEvidenceValueError extends Error {
   constructor(field: EvidenceFieldType, value: string) {
@@ -12,11 +16,18 @@ function digitsOnly(value: string): string {
   return value.replace(/\D/g, "");
 }
 
+/**
+ * Delegado ao normalizador canônico de @prospectflow/shared.
+ *
+ * A cópia local aplicava "11 dígitos => prefixa 55" sem validar nada: um 0800
+ * virava "5508001234567" e um DDD inexistente passava batido. Pior, a mesma
+ * função existia em apps/worker/extractors com o mesmo defeito.
+ *
+ * Devolve string vazia para número inválido — o chamador já trata vazio como
+ * InvalidEvidenceValueError.
+ */
 export function normalizePhone(value: string): string {
-  let digits = digitsOnly(value);
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.length === 10 || digits.length === 11) digits = `55${digits}`;
-  return digits;
+  return toE164BR(value) ?? "";
 }
 
 export function normalizeUrl(value: string): string {

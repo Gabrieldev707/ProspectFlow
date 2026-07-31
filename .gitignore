@@ -13,3 +13,18 @@ Thumbs.db
 .claude/settings.local.json
 apps/web/dist/
 packages/database/prisma/*.db
+.tmp-*
+.inspect-*.ts
+.radar-*.ts
+.radar-*.mjs
+
+# Dados abertos do CNPJ baixados da Receita (~21 GB de CSV e ZIP).
+# São INSUMO, não código: baixáveis de novo com `pnpm receita:load`.
+# Sem esta linha, um `git add .` tenta versionar 21 GB e inutiliza o repositório.
+apps/worker/receita-data/
+receita-data/
+
+# Saida do graphify: grafo de conhecimento gerado a partir do proprio repo.
+# Regeneravel com `/graphify` e muda a cada commit — versionar so geraria
+# ruido de diff. O cache fica aqui tambem.
+graphify-out/

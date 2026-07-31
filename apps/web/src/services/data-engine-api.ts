@@ -1,5 +1,4 @@
 import type {
-  CompanyDTO,
   CompanyEvidenceDTO,
   DataDiscoverInput,
   DataEnrichInput,
@@ -8,6 +7,8 @@ import type {
   MarketRadarJobStatusDTO,
   MarketRadarScanInput,
   PaginatedDTO,
+  RadarCleanupDTO,
+  RadarRunCompaniesDTO,
   SearchDTO
 } from "@prospectflow/shared";
 import { api } from "../lib/api.js";
@@ -29,11 +30,6 @@ export interface RadarResultsParams {
   categories: string[];
   calculatedFrom?: Date;
   limit?: number;
-}
-
-export interface RadarCompanyResult {
-  company: CompanyDTO;
-  radarCategory: string;
 }
 
 export async function discoverCompanies(
@@ -91,27 +87,12 @@ export async function listCompanyEvidence(
   ).data;
 }
 
-export async function listRadarCompanies(
-  city: string,
-  categories: string[]
-): Promise<RadarCompanyResult[]> {
-  const responses = await Promise.all(
-    categories.map((category) =>
-      api.get<PaginatedDTO<CompanyDTO>>("/companies", {
-        params: { city, category, page: 1, perPage: 100, sortBy: "createdAt", sortOrder: "desc" }
-      })
-    )
-  );
-  const byId = new Map<string, RadarCompanyResult>();
-  for (const [index, response] of responses.entries()) {
-    for (const company of response.data.items) {
-      if (!byId.has(company.id)) {
-        byId.set(company.id, {
-          company,
-          radarCategory: categories[index] ?? company.category ?? "Categoria vencedora"
-        });
-      }
-    }
-  }
-  return [...byId.values()];
+export async function listRadarCompanies(runToken: string): Promise<RadarRunCompaniesDTO> {
+  return (
+    await api.get<RadarRunCompaniesDTO>(`/data/market-radar/runs/${runToken}/companies`)
+  ).data;
+}
+
+export async function clearMarketRadarHistory(): Promise<RadarCleanupDTO> {
+  return (await api.delete<RadarCleanupDTO>("/data/market-radar/history")).data;
 }

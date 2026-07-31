@@ -1,16 +1,21 @@
 import {
   ConfidenceLevel,
   EvidenceSource,
+  toE164BR,
   type CompanyEvidenceCandidate,
   type EvidenceField,
   type ExtractionMethod
 } from "@prospectflow/shared";
 
+/**
+ * Segunda cópia removida — agora delega ao normalizador canônico, que valida DDD
+ * e rejeita 0800 em vez de fabricar "5508001234567".
+ *
+ * String vazia quando o número não é válido: os chamadores já fazem `if (normalized)`
+ * antes de emitir a evidência, então lixo simplesmente não vira candidato.
+ */
 export function normalizePhone(value: string): string {
-  let digits = value.replace(/\D/g, "");
-  if (digits.startsWith("00")) digits = digits.slice(2);
-  if (digits.length === 10 || digits.length === 11) digits = `55${digits}`;
-  return digits;
+  return toE164BR(value) ?? "";
 }
 
 export function normalizeUrl(value: string, baseUrl?: URL): string {

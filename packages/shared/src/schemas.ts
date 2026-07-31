@@ -3,6 +3,7 @@ import {
   ActivityType,
   BusinessStatus,
   ConfidenceLevel,
+  CreditTransactionType,
   MessageChannel,
   MessageTone,
   OpportunityPriority,
@@ -269,7 +270,9 @@ export type ListActivitiesQuery = z.infer<typeof listActivitiesQuerySchema>;
 // Credits
 // ---------------------------------------------------------------------------
 
-export const listCreditTransactionsQuerySchema = paginationSchema;
+export const listCreditTransactionsQuerySchema = paginationSchema.extend({
+  type: z.preprocess(emptyToUndefined, z.enum(enumValues(CreditTransactionType)).optional())
+});
 export type ListCreditTransactionsQuery = z.infer<
   typeof listCreditTransactionsQuerySchema
 >;

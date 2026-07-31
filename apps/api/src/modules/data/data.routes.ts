@@ -8,6 +8,7 @@ import {
   listEvidenceQuerySchema,
   marketRadarResultsQuerySchema,
   marketRadarJobParamsSchema,
+  marketRadarRunParamsSchema,
   marketRadarScanSchema,
   rejectEvidenceSchema
 } from "@prospectflow/shared";
@@ -162,6 +163,42 @@ export async function dataRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       const auth = requireAuth(request);
       return dataService.getMarketScanStatus(auth.organizationId, request.params.jobId);
+    }
+  );
+
+  router.get(
+    "/market-radar/runs/:runToken/companies",
+    {
+      config: { rateLimit: radarPollingRateLimit },
+      schema: {
+        tags: ["data-engine"],
+        summary: "Lista apenas as empresas da execução atual do Radar",
+        security: [{ bearerAuth: [] }],
+        params: marketRadarRunParamsSchema
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return dataService.listMarketRunCompanies(
+        auth.organizationId,
+        request.params.runToken
+      );
+    }
+  );
+
+  router.delete(
+    "/market-radar/history",
+    {
+      config: { rateLimit: routeRateLimit },
+      schema: {
+        tags: ["data-engine"],
+        summary: "Remove histórico, KPIs e dados de demonstração do Radar",
+        security: [{ bearerAuth: [] }]
+      }
+    },
+    async (request) => {
+      const auth = requireAuth(request);
+      return dataService.clearMarketRadarHistory(auth.organizationId);
     }
   );
 }

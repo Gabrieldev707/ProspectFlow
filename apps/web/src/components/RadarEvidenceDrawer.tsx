@@ -55,6 +55,8 @@ export function RadarEvidenceDrawer({ company, onClose }: RadarEvidenceDrawerPro
       open={Boolean(company)}
       title={company?.name ?? "Evidências da empresa"}
       description="Dados normalizados, origem e confiança do Data Engine"
+      eyebrow="Evidências do Radar"
+      icon={<Building2 size={19} />}
       size="lg"
       onClose={onClose}
       footer={

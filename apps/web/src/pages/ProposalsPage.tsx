@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Plus } from "lucide-react";
-import { useState } from "react";
+import { Plus, Search } from "lucide-react";
+import { useDeferredValue, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ProposalStatus,
@@ -8,6 +8,7 @@ import {
   type ProposalListItemDTO
 } from "@prospectflow/shared";
 import { Pagination } from "../components/Pagination.js";
+import { FilterPanel } from "../components/FilterPanel.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
 import { api, apiErrorMessage } from "../lib/api.js";
 import {
@@ -33,21 +34,37 @@ export function ProposalsPage() {
   const navigate = useNavigate();
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState<string>("");
+  const [search, setSearch] = useState("");
+  const deferredSearch = useDeferredValue(search.trim());
 
   const proposalsQuery = useQuery({
-    queryKey: ["proposals", page, status],
+    queryKey: ["proposals", page, status, deferredSearch],
     queryFn: async () =>
       (
         await api.get<PaginatedDTO<ProposalListItemDTO>>("/proposals", {
-          params: { page, perPage: 20, status: status || undefined }
+          params: {
+            page,
+            perPage: 20,
+            status: status || undefined,
+            search: deferredSearch || undefined
+          }
         })
       ).data
   });
 
+  const filtersActive = Boolean(search || status);
+
+  const clearFilters = () => {
+    setSearch("");
+    setStatus("");
+    setPage(1);
+  };
+
   return (
     <main className="page">
-      <div className="page-header">
+      <div className="page-header page-header-featured">
         <div>
+          <span className="eyebrow">Documentos comerciais</span>
           <h1>Propostas</h1>
           <p>Orçamentos e propostas comerciais geradas a partir das oportunidades.</p>
         </div>
@@ -61,25 +78,65 @@ export function ProposalsPage() {
         </button>
       </div>
 
+      <FilterPanel
+        compact
+        title="Localizar propostas"
+        description="Busque pelo número, título ou empresa e refine pelo estado comercial."
+        activeCount={Number(Boolean(search)) + Number(Boolean(status))}
+        resultLabel={proposalsQuery.data ? `${proposalsQuery.data.total} encontradas` : undefined}
+        onClear={clearFilters}
+        primary={
+          <>
+            <div className="field system-filter-search">
+              <label htmlFor="proposal-search">Buscar proposta</label>
+              <div className="input-with-icon">
+                <Search size={16} aria-hidden="true" />
+                <input
+                  id="proposal-search"
+                  className="input"
+                  type="search"
+                  placeholder="Número, título ou empresa"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                />
+              </div>
+            </div>
+            <div className="field">
+              <label htmlFor="proposal-status">Status comercial</label>
+              <select
+                id="proposal-status"
+                className="select"
+                value={status}
+                onChange={(event) => {
+                  setPage(1);
+                  setStatus(event.target.value);
+                }}
+              >
+                <option value="">Todos os status</option>
+                {Object.values(ProposalStatus).map((value) => (
+                  <option key={value} value={value}>
+                    {PROPOSAL_STATUS_LABELS[value]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        }
+      />
+
       <div className="card">
         <div className="card-header">
-          <h2>Todas as propostas</h2>
-          <select
-            className="input"
-            style={{ width: 200 }}
-            value={status}
-            onChange={(event) => {
-              setPage(1);
-              setStatus(event.target.value);
-            }}
-          >
-            <option value="">Todos os status</option>
-            {Object.values(ProposalStatus).map((value) => (
-              <option key={value} value={value}>
-                {PROPOSAL_STATUS_LABELS[value]}
-              </option>
-            ))}
-          </select>
+          <div>
+            <h2>Todas as propostas</h2>
+            <p className="muted small">
+              {proposalsQuery.data
+                ? `${proposalsQuery.data.items.length} exibidas nesta página`
+                : "Atualizando documentos..."}
+            </p>
+          </div>
         </div>
 
         {proposalsQuery.isLoading ? (
@@ -91,8 +148,9 @@ export function ProposalsPage() {
           />
         ) : !proposalsQuery.data || proposalsQuery.data.items.length === 0 ? (
           <EmptyState
-            title="Nenhuma proposta ainda"
-            description="Crie uma proposta a partir de uma oportunidade ou empresa."
+            title={filtersActive ? "Nenhuma proposta com esses filtros" : "Nenhuma proposta ainda"}
+            description={filtersActive ? "Ajuste os critérios para encontrar outros documentos." : "Crie uma proposta a partir de uma oportunidade ou empresa."}
+            action={filtersActive ? <button type="button" className="btn btn-sm" onClick={clearFilters}>Limpar filtros</button> : undefined}
           />
         ) : (
           <>

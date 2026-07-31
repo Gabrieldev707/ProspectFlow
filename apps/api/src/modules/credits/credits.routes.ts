@@ -44,7 +44,10 @@ export async function creditsRoutes(app: FastifyInstance): Promise<void> {
     async (request) => {
       const auth = requireAuth(request);
       const prisma = getPrisma();
-      const where = { organizationId: auth.organizationId };
+      const where = {
+        organizationId: auth.organizationId,
+        ...(request.query.type ? { type: request.query.type } : {})
+      };
 
       const [rows, total] = await Promise.all([
         prisma.creditTransaction.findMany({

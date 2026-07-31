@@ -166,6 +166,8 @@ export type WebsiteAnalysisStatus =
 export const SearchDataSource = {
   GOOGLE_PLACES: "GOOGLE_PLACES",
   GEOAPIFY: "GEOAPIFY",
+  /** Censo oficial da Receita Federal (Dados Abertos do CNPJ). */
+  RECEITA_FEDERAL: "RECEITA_FEDERAL",
   MOCK: "MOCK",
   IMPORTED: "IMPORTED"
 } as const;
