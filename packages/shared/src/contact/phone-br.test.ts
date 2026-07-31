@@ -45,9 +45,30 @@ describe("toE164BR", () => {
     expect(toE164BR("0000000000")).toBeNull();
   });
 
-  it("rejeita celular sem o nono dígito e fixo com prefixo de celular", () => {
-    expect(toE164BR("(11) 8765-4321")).toBeNull(); // celular antigo, 8 dígitos
-    expect(toE164BR("(11) 93333-444")).toBeNull(); // curto demais
+  it("migra celular antigo em vez de descartá-lo", () => {
+    // DECISÃO INVERTIDA (31/07/2026). Antes: celular de 8 dígitos era rejeitado
+    // como "número plausível inventado". O custo apareceu ao medir a base real —
+    // o BEBUS BAR & RESTAURANTE (648 avaliações, sem site) caiu para canal EMAIL
+    // porque seu "(83) 9356-2061" não era reconhecido nem como celular nem como
+    // fixo. A Receita está cheia de cadastro anterior a 2016.
+    //
+    // O que mudou o julgamento: acrescentar o nono dígito não é chute, é a regra
+    // oficial de migração da ANATEL, determinística. E o resultado sai marcado
+    // `confirmed: false` em resolveWhatsappTarget — o operador revisa antes de
+    // enviar. Ver phone-br-legacy-mobile.test.ts.
+    expect(toE164BR("(11) 8765-4321")).toBe("5511987654321");
+
+    // AMBIGUIDADE ASSUMIDA: "(11) 93333-444" é um celular NOVO com um dígito
+    // faltando, mas tem o mesmo formato de um celular ANTIGO legítimo — 10
+    // dígitos, assinante começando em 9. Não existe forma de distinguir os dois
+    // olhando só o número.
+    //
+    // Escolhemos migrar. Descartar custaria os leads legítimos (a maioria), e o
+    // erro que resta é visível: sai como `confirmed: false` e o operador revisa
+    // antes de enviar. O caminho oposto perdia lead em silêncio.
+    expect(toE164BR("(11) 93333-444")).toBe("5511993333444");
+    // Curto de verdade continua recusado.
+    expect(toE164BR("(11) 9333-44")).toBeNull();
   });
 
   it("rejeita entrada vazia, nula ou sem dígitos", () => {

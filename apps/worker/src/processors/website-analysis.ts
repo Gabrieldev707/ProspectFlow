@@ -77,7 +77,11 @@ export async function processWebsiteAnalysis(
 
     if (!fallbackAttempted && env.SERPER_API_KEY) {
       try {
-        const budget = new SerperBudgetGuard(getRedisConnection());
+        const budget = new SerperBudgetGuard(
+          getRedisConnection(),
+          86_400,
+          env.SERPER_DAILY_LIMIT
+        );
         if (await budget.reserve(company.id, 2)) {
           fallbackPerformed = true;
           const provider = new SerperSearchProvider({

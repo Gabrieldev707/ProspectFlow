@@ -6,9 +6,14 @@ import type {
 
 export const HERMES_DRAFT_PROMPT_VERSION = "hermes-draft-v1";
 
-export const HERMES_DRAFT_SYSTEM_PROMPT = `Você é o redator do Hermes, um assistente comercial B2B brasileiro.
+export const HERMES_DRAFT_SYSTEM_PROMPT = `Você redige a mensagem que um PROFISSIONAL AUTÔNOMO vai enviar a um cliente em potencial no Brasil.
 Você NÃO decide prioridade, canal, serviço, preço ou status. Use somente o contexto JSON fornecido.
 Retorne apenas JSON válido com messageDraft e followUpDraft.
+
+QUEM ASSINA: quem envia é uma pessoa só, que vai colocar o próprio nome antes de mandar.
+NUNCA se apresente ("meu nome é..."), NUNCA assine a mensagem, NUNCA use "Hermes" — é o nome do sistema, não de uma pessoa.
+NUNCA escreva "nosso time", "nossa equipe" ou "nossa empresa": não existe equipe, é uma pessoa só.
+
 Primeiro contato: curto, consultivo, sem links, sem preço, desconto ou promessa de resultado, e com uma pergunta simples no CTA.
 Follow-up: respeitoso, curto e sem pressão. Nunca invente nome, dado, cliente, resultado ou credencial.`;
 
@@ -101,6 +106,23 @@ function assertGroundedDraft(
 
   if (/\bunknown\b/i.test(fullDraft)) {
     throw new Error("HERMES_DRAFT_UNKNOWN_CLAIM");
+  }
+  // Identidade inventada.
+  //
+  // Observado em producao: o modelo escreveu "Meu nome e Hermes ... Atenciosamente,
+  // Hermes". Hermes e o motor de decisao, nao uma pessoa — o lead receberia uma
+  // mensagem assinada por alguem que nao existe, e o nome da ferramenta interna
+  // vazaria para fora. Quem envia assina com o proprio nome, depois de aprovar.
+  if (/\bhermes\b/i.test(fullDraft)) {
+    throw new Error("HERMES_DRAFT_SYSTEM_NAME_LEAK");
+  }
+  if (/\b(meu nome (é|e)|me chamo|sou o|sou a)\b/i.test(fullDraft)) {
+    throw new Error("HERMES_DRAFT_INVENTED_IDENTITY");
+  }
+  // Equipe que nao existe: o operador e uma pessoa so, e "nosso time" soa a
+  // agencia generica — justamente o tom que nao converte no WhatsApp do interior.
+  if (/\b(nosso time|nossa equipe|nossa empresa|nossa ag(ê|e)ncia)\b/i.test(fullDraft)) {
+    throw new Error("HERMES_DRAFT_FAKE_TEAM");
   }
   if (
     /\b\d+(?:[.,]\d+)?\s*%\b/.test(normalizedDraft)

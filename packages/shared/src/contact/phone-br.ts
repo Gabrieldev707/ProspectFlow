@@ -75,9 +75,29 @@ export function toE164BR(raw: string | null | undefined): string | null {
       : null;
   }
   if (digits.length === 10) {
-    return isValidAreaCode(digits) && /^[2-5]\d{7}$/.test(digits.slice(2))
-      ? `55${digits}`
-      : null;
+    if (!isValidAreaCode(digits)) return null;
+    const subscriber = digits.slice(2);
+
+    // Fixo: 8 dígitos começando em 2-5.
+    if (/^[2-5]\d{7}$/.test(subscriber)) return `55${digits}`;
+
+    // CELULAR NO FORMATO ANTIGO — o que destrava a base da Receita.
+    //
+    // Antes de 2016 o celular tinha 8 dígitos e começava em 6, 7, 8 ou 9. A
+    // ANATEL acrescentou o nono dígito (um "9" na frente do assinante) e os
+    // cadastros feitos antes disso NUNCA foram atualizados: a Receita está
+    // cheia de "(83) 9356-2061".
+    //
+    // Sem esta regra o número era descartado como invalido — nem celular, nem
+    // fixo — e o lead caía para e-mail, o pior canal para PME do interior.
+    // Medido na base: leads com telefone de celular apareciam com canal EMAIL.
+    //
+    // A conversão é INFERÊNCIA, não confirmação: é a regra oficial de migração,
+    // mas a linha pode ter mudado de dono. Quem consome recebe
+    // `confirmed: false` em `resolveWhatsappTarget` e revisa antes de enviar.
+    if (/^[6-9]\d{7}$/.test(subscriber)) return `55${digits.slice(0, 2)}9${subscriber}`;
+
+    return null;
   }
 
   return null;

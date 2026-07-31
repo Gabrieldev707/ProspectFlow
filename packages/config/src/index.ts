@@ -38,6 +38,8 @@ const envSchema = z.object({
     .positive()
     .default(60_000),
   SERPER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
+  /** Teto DIARIO GLOBAL de consultas pagas ao Serper. 0 = sem teto. */
+  SERPER_DAILY_LIMIT: z.coerce.number().int().min(0).default(0),
   PROPOSAL_PDF_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
   AI_PROVIDER: z.enum(["system", "mock", "openai"]).default("system"),
