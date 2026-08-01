@@ -77,7 +77,18 @@ export function computeMetrics(records: OutcomeRecord[]): OutcomeMetrics {
   const won = records.filter((item) => item.wonAt !== null).length;
   const lost = records.filter((item) => item.lostAt !== null).length;
 
-  const sufficientSample = total >= MIN_SAMPLE;
+  /**
+   * A amostra que importa é a de ABORDAGENS FEITAS, não a de leads descobertos.
+   *
+   * Contar `total` fazia a tela declarar "taxas confiáveis" para um segmento com
+   * 523 leads e ZERO contatos — 523 empresas que ninguém abordou não dizem nada
+   * sobre conversão. O painel exibia o selo verde ao lado de traços em todas as
+   * taxas, afirmando confiança e mostrando nada.
+   *
+   * É exatamente o ruído que este guarda-corpo existe para impedir: descobrir
+   * lead é grátis e rápido, conversar custa tempo. Só a segunda coisa ensina.
+   */
+  const sufficientSample = contacted >= MIN_SAMPLE;
 
   const wonValues = records
     .filter((item) => item.wonAt !== null && item.wonValue !== null)
@@ -101,7 +112,8 @@ export function computeMetrics(records: OutcomeRecord[]): OutcomeMetrics {
     closeRate: rate(won, proposals, sufficientSample),
     avgWonTicket,
     sufficientSample,
-    samplesUntilSignal: Math.max(0, MIN_SAMPLE - total)
+    // Quantas abordagens ainda faltam — não quantos leads faltam descobrir.
+    samplesUntilSignal: Math.max(0, MIN_SAMPLE - contacted)
   };
 }
 

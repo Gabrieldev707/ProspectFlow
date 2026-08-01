@@ -184,3 +184,50 @@ describe("learnedWeight — o que realimenta o score", () => {
     expect(learnedWeight(pessimo, 0.9)).toBeGreaterThanOrEqual(0.5);
   });
 });
+
+/**
+ * Regressao de um caso REAL visto na tela de Aprendizado.
+ *
+ * Com 2.052 leads descobertos e ZERO abordagens, o painel exibia:
+ *
+ *   "100% DA AMOSTRA · A base ja produz sinais comparaveis"
+ *   "Odontologia — 523 de 20 registros necessarios — ✓ Taxas confiaveis"
+ *
+ * ...e todas as taxas em branco. Afirmava confianca e mostrava nada.
+ *
+ * A causa era o denominador: `sufficientSample` olhava o total de leads, e
+ * descobrir lead e gratis. So conversa ensina alguma coisa.
+ */
+describe("amostra suficiente conta abordagens, nao leads descobertos", () => {
+  // Reusa o `record()` do proprio arquivo: montar o objeto a mao exigiria um
+  // cast, e cast em teste esconde exatamente o tipo de erro que o teste procura.
+  const semContato = (n: number): OutcomeRecord[] =>
+    Array.from({ length: n }, () => record({ segment: "Odontologia", contactedAt: null }));
+
+  it("500 leads sem nenhum contato NAO liberam as taxas", () => {
+    const m = computeMetrics(semContato(500));
+    expect(m.total).toBe(500);
+    expect(m.contacted).toBe(0);
+    expect(m.sufficientSample).toBe(false);
+    // Taxa nula significa "nao sabemos" — nunca zero, que significaria
+    // "medimos e deu zero".
+    expect(m.responseRate).toBeNull();
+    expect(m.closeRate).toBeNull();
+  });
+
+  it("o que falta e abordagem, nao descoberta", () => {
+    const m = computeMetrics(semContato(500));
+    expect(m.samplesUntilSignal).toBe(20);
+  });
+
+  it("com 20 abordagens reais as taxas sao liberadas", () => {
+    const contatados = Array.from({ length: 20 }, (_, i) =>
+      record({ contactedAt: new Date(), repliedAt: i < 5 ? new Date() : null })
+    );
+    const m = computeMetrics(contatados);
+    expect(m.sufficientSample).toBe(true);
+    expect(m.samplesUntilSignal).toBe(0);
+    // A taxa e fracao (0-1), nao percentual — a formatacao fica na interface.
+    expect(m.responseRate).toBeCloseTo(0.25);
+  });
+});
