@@ -38,8 +38,19 @@ const envSchema = z.object({
     .positive()
     .default(60_000),
   SERPER_REQUEST_TIMEOUT_MS: z.coerce.number().int().positive().default(10_000),
-  /** Teto DIARIO GLOBAL de consultas pagas ao Serper. 0 = sem teto. */
-  SERPER_DAILY_LIMIT: z.coerce.number().int().min(0).default(0),
+  /**
+   * Teto DIARIO GLOBAL de consultas pagas ao Serper. 0 = SEM TETO.
+   *
+   * O padrao e 500, nao 0. Num servico cobrado por consulta, "esqueci de
+   * configurar" nao pode significar "gaste a vontade": quem sobe o worker sem
+   * definir a variavel teria gasto ilimitado, e cada empresa descoberta dispara
+   * ate 2 consultas automaticamente. Uma varredura de 16 cidades consumiu 1.900
+   * consultas em 01/08/2026 sem ninguem pedir.
+   *
+   * Para tirar o teto de proposito, escreva `SERPER_DAILY_LIMIT=0` no .env —
+   * ai a escolha esta registrada, e nao herdada por omissao.
+   */
+  SERPER_DAILY_LIMIT: z.coerce.number().int().min(0).default(500),
   PROPOSAL_PDF_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 
   AI_PROVIDER: z.enum(["system", "mock", "openai"]).default("system"),

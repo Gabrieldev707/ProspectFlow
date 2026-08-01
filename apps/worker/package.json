@@ -11,12 +11,16 @@
     "test": "vitest run --passWithNoTests",
     "receita:load": "tsx --env-file-if-exists=../../.env src/scripts/load-receita.ts",
     "cnae:search": "tsx --env-file-if-exists=../../.env src/scripts/cnae-search.ts",
+    "cnae:catalogo": "tsx --env-file-if-exists=../../.env src/scripts/gerar-catalogo-cnae.ts",
+    "crescimento:analisar": "tsx --env-file-if-exists=../../.env src/scripts/analisar-crescimento.ts",
+    "fix:fonte": "tsx --env-file-if-exists=../../.env src/scripts/corrigir-fonte-receita.ts",
     "places:enrich": "tsx --env-file-if-exists=../../.env src/scripts/enrich-places.ts",
     "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts",
     "fix:unverified": "tsx --env-file-if-exists=../../.env src/scripts/fix-unverified-absence.ts",
     "receita:razao": "tsx --env-file-if-exists=../../.env src/scripts/fill-razao-social.ts",
     "fix:endereco": "tsx --env-file-if-exists=../../.env src/scripts/backfill-address.ts",
-    "score:reprocessar": "tsx --env-file-if-exists=../../.env src/scripts/rescore-all.ts"
+    "score:reprocessar": "tsx --env-file-if-exists=../../.env src/scripts/rescore-all.ts",
+    "descobrir": "tsx --env-file-if-exists=../../.env src/scripts/descobrir-para-org.ts"
   },
   "dependencies": {
     "@prospectflow/ai": "workspace:*",

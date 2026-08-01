@@ -6,6 +6,7 @@ import {
   type CompanyDiscoveryJobData,
   type ExternalCompany
 } from "@prospectflow/shared";
+import { dataSourceForProvider, isDemoSource } from "../providers/places/data-source.js";
 import { logger } from "../lib/logger.js";
 import {
   PlacesConfigurationError,
@@ -223,11 +224,7 @@ export async function processCompanyDiscovery(
       await job.updateProgress(Math.round((position / unique.length) * 100));
     }
 
-    const dataSourceByProvider: Record<string, "GOOGLE_PLACES" | "GEOAPIFY" | "MOCK"> = {
-      google: "GOOGLE_PLACES",
-      geoapify: "GEOAPIFY"
-    };
-    const dataSource = dataSourceByProvider[provider.name] ?? "MOCK";
+    const dataSource = dataSourceForProvider(provider.name);
     await prisma.search.update({
       where: { id: searchId },
       data: {
@@ -235,7 +232,7 @@ export async function processCompanyDiscovery(
         processedCompanies: 0,
         dataSource,
         providerName: provider.name,
-        isDemoData: dataSource === "MOCK",
+        isDemoData: isDemoSource(dataSource),
         collectedAt: new Date(),
         providerRequestId: runToken,
         providerMetadata: {

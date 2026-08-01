@@ -118,6 +118,34 @@ export class SerperBudgetGuard {
       : { allowed: false, reason: "COMPANY_ALREADY_SPENT" };
   }
 
+  /**
+   * Reserva SÓ no teto do dia, sem marcar a empresa como pesquisada.
+   *
+   * O enriquecimento por /places e a busca de site por /search saem da MESMA
+   * conta paga, e até aqui só a segunda era contada — `usedToday()` respondia
+   * um número menor que o gasto real, que é o pior tipo de contador: parece
+   * controle e não é.
+   *
+   * A marca por empresa fica de fora de propósito. Ela existe para "não repetir
+   * a mesma busca"; se o /places a queimasse, a empresa nunca mais receberia a
+   * busca de site — duas verificações diferentes, uma cancelando a outra.
+   */
+  async reserveGlobal(amount: number): Promise<BudgetDecision> {
+    if (this.dailyLimit <= 0) return { allowed: true, reason: "OK" };
+
+    const ok = await this.redis.eval(
+      GLOBAL_RESERVE_SCRIPT,
+      1,
+      todayKey(),
+      String(amount),
+      String(this.dailyLimit),
+      String(this.ttlSeconds)
+    );
+    return Number(ok) === 1
+      ? { allowed: true, reason: "OK" }
+      : { allowed: false, reason: "DAILY_LIMIT_REACHED" };
+  }
+
   /** Quanto já foi consumido hoje — para exibir antes de autorizar uma varredura. */
   async usedToday(): Promise<number> {
     const value = await this.redis.eval(

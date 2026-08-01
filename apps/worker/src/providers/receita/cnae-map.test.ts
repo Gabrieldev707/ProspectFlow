@@ -86,10 +86,52 @@ describe("segmentos validados na tabela oficial da Receita", () => {
   });
 });
 
+/**
+ * O mapa curado cobria 44 CNAEs. Pedir qualquer ramo fora deles devolvia ZERO
+ * — e zero silencioso é indistinguível de "não existe esse negócio na cidade".
+ * O catálogo oficial da Receita passa a responder quando o curado não conhece.
+ */
+describe("catalogo oficial como reserva do mapa curado", () => {
+  it("responde por ramos que ninguem escreveu a mao", () => {
+    // Nenhum destes tem grupo curado; todos existem na base carregada.
+    for (const termo of ["papelaria", "brinquedos", "ferragens"]) {
+      expect(mapNicheToCnaes(termo).length).toBeGreaterThan(0);
+    }
+  });
+
+  it("o curado VENCE o catalogo — barbearia nunca traz bar", () => {
+    const cnaes = mapNicheToCnaes("barbearia");
+    expect(cnaes).toEqual(["9602501"]);
+    // 5611202 é bar. Se o catálogo tivesse entrado junto, ele apareceria aqui.
+    expect(cnaes).not.toContain("5611202");
+  });
+
+  it("exige TODAS as palavras significativas, nao qualquer uma", () => {
+    // "loja" sozinho nao distingue nada e esta na lista de palavras vazias;
+    // sobra "brinquedos", que precisa aparecer na descricao oficial.
+    const brinquedos = mapNicheToCnaes("loja de brinquedos");
+    expect(brinquedos.length).toBeGreaterThan(0);
+    for (const cnae of brinquedos) {
+      expect(labelForCnae(cnae)?.toLowerCase()).toContain("brinquedo");
+    }
+  });
+
+  it("termo inexistente continua devolvendo vazio, nao um palpite", () => {
+    expect(mapNicheToCnaes("xyzabc")).toEqual([]);
+  });
+});
+
 describe("labelForCnae", () => {
   it("traduz o código de volta para um rótulo legível", () => {
     expect(labelForCnae("9602501")).toBe("Barbearia e cabeleireiro");
     expect(labelForCnae("8630504")).toBe("Odontologia");
+  });
+
+  it("usa a descricao oficial quando nao ha rotulo curado", () => {
+    // Antes: `null`, que a tela exibia como "Segmento não identificado" para
+    // um CNAE que a Receita descreve com todas as letras.
+    const cnae = mapNicheToCnaes("papelaria")[0]!;
+    expect(labelForCnae(cnae)).toBeTruthy();
     expect(labelForCnae("0000000")).toBeNull();
   });
 });

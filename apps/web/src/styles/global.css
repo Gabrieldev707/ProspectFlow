@@ -5579,3 +5579,16 @@ a.dashboard-city-column:focus-visible {
   -webkit-box-orient: vertical;
   line-height: 1.35;
 }
+
+/*
+ * Rodapé do gráfico de cidades: diz quanto da base as colunas visíveis cobrem.
+ * Sem ele, sete cidades somando 28% da base pareciam a base inteira.
+ * `grid-column: 1 / -1` faz a nota ocupar a largura toda sem virar coluna.
+ */
+.dashboard-chart-footnote {
+  grid-column: 1 / -1;
+  margin: 12px 0 0;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+  text-align: center;
+}

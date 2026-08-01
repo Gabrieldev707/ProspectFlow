@@ -21,6 +21,8 @@ na tela, número mais baixo do que deveria, e uma explicação plausível à mã
 | Fila do Hermes cheia | Reanálise empilhava: 27 pendências para 14 empresas |
 | "Sem site (confirmado)" | Duas buscas sem achar ≠ não ter. **45% tinham site** |
 | Aprendizado com selo verde | A amostra contava leads descobertos, não abordagens |
+| Pesquisa da Receita "COMPLETED, 60 empresas" | Gravada como `MOCK`: um clique em "limpar dados demo" levaria 3.229 empresas e os 203 leads máxima |
+| Ranking de crescimento convincente | Media o artefato de `dataSituacao`, não o mercado — todo ramo "cresce" 6x |
 
 **A regra que vale mais que qualquer outra aqui:** quando um número parecer
 baixo *mas explicável*, confira contra a fonte antes de aceitar a explicação.
@@ -93,6 +95,19 @@ operador a abordar a empresa errada com o argumento errado.
 - **Gravar que a checagem aconteceu, não só o resultado.** Enquanto o
   enriquecimento não escrevia `enrichedAt` em toda consulta, "conferido e não
   mudou nada" era indistinguível de "nunca conferido".
+- **Nunca use `?? "MOCK"`, nem nada que rebaixe o desconhecido a descartável.**
+  O mapa de provedor→fonte não conhecia `receita`, e o padrão silencioso marcou
+  84 pesquisas reais como dado de demonstração. Ninguém viu, porque o único
+  teste de integração da descoberta roda com `PLACES_PROVIDER=mock` — onde MOCK
+  é o rótulo CERTO. O rótulo é lido por `insights.service` (que escondia as 84
+  do Aprendizado) e por `clearMarketRadarHistory`, que APAGA o que está marcado
+  como demo. Hoje `data-source.ts` é o único mapa e **lança erro** para provedor
+  desconhecido.
+- **Crescimento medido em `dataSituacao` precisa de linha de base.** O campo é
+  atualizado em qualquer alteração cadastral, e só carregamos ATIVAS: o varejo
+  inteiro "cresce" 6x de 2013 a 2025. Comparar um ramo com o próprio passado
+  mede esse artefato. O que tem sinal é o ramo contra o varejo do MESMO estado —
+  ver `analisar-crescimento.ts`.
 
 ---
 

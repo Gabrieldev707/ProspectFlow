@@ -58,6 +58,53 @@ describe("teto diario global do Serper", () => {
 });
 
 /**
+ * O enriquecimento por /places sai da MESMA conta paga que a busca de site,
+ * e so a segunda era contada. `--limit` protege UMA rodada; o dia ficava
+ * descoberto, e cinco rodadas de 500 passavam de 2.500 sem nada avisar.
+ */
+describe("reserveGlobal — gasto que nao e busca de site", () => {
+  it("consome do mesmo teto do dia que a busca de site", async () => {
+    const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 10);
+
+    await guard.reserve("empresa-1", 2); // busca de site: 2
+    await guard.reserveGlobal(1); //        places: 1
+    await guard.reserveGlobal(1); //        places: 1
+
+    // Um contador que ignora metade do gasto e pior que nenhum: parece
+    // controle e nao e.
+    expect(await guard.usedToday()).toBe(4);
+  });
+
+  it("recusa quando o dia acaba, e diz que foi o dia", async () => {
+    const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 2);
+    expect((await guard.reserveGlobal(1)).allowed).toBe(true);
+    expect((await guard.reserveGlobal(1)).allowed).toBe(true);
+    expect(await guard.reserveGlobal(1)).toEqual({
+      allowed: false,
+      reason: "DAILY_LIMIT_REACHED"
+    });
+  });
+
+  it("NAO queima a marca da empresa — as duas verificacoes sao diferentes", async () => {
+    const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 100);
+
+    await guard.reserveGlobal(1); // enriquecimento por /places
+
+    // A marca por empresa existe para "nao repetir a MESMA busca". Se o
+    // /places a queimasse, a empresa nunca mais receberia a busca de site —
+    // uma verificacao cancelando a outra.
+    expect((await guard.reserve("empresa-1", 2)).allowed).toBe(true);
+  });
+
+  it("sem teto configurado, nao bloqueia", async () => {
+    const guard = new SerperBudgetGuard(new RedisFake(), 86_400, 0);
+    for (let i = 0; i < 30; i++) {
+      expect((await guard.reserveGlobal(1)).allowed).toBe(true);
+    }
+  });
+});
+
+/**
  * Regressao do bug que este guard causou ao ser adicionado.
  *
  * O guard antigo era so por empresa, entao a unica recusa possivel significava

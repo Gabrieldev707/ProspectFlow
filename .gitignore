@@ -28,3 +28,7 @@ receita-data/
 # Regeneravel com `/graphify` e muda a cada commit — versionar so geraria
 # ruido de diff. O cache fica aqui tambem.
 graphify-out/
+
+# Saida da analise de crescimento — regerada por `crescimento:analisar`,
+# muda a cada carga da Receita e nao deve virar diff de codigo.
+apps/worker/crescimento-por-estado.json

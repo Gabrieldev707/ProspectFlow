@@ -25,6 +25,7 @@ import {
   useRecentActivities
 } from "../hooks/use-crm-intelligence.js";
 import { apiErrorMessage } from "../lib/api.js";
+import { cityShares } from "../lib/city-share.js";
 import {
   ACTIVITY_TYPE_LABELS,
   OPPORTUNITY_STATUS_LABELS,
@@ -156,17 +157,32 @@ function ServiceDonutChart({ data }: { data: ChartDatum[] }) {
   );
 }
 
-function CityColumnChart({ data }: { data: { label: string; count: number }[] }) {
+/**
+ * `baseTotal` é a base INTEIRA, não a soma das colunas desenhadas.
+ *
+ * A porcentagem era calculada sobre as 7 cidades exibidas e rotulada "da base".
+ * Com a base em 9.335 e sete cidades somando 2.632, Manaus aparecia como "16%
+ * da base" sendo 4,6% — o número certo para a pergunta errada. Enquanto a base
+ * era pequena e concentrada os dois valores quase coincidiam; assim que a
+ * prospecção virou nacional, a tela passou a mentir por um fator de três.
+ */
+function CityColumnChart({
+  data,
+  baseTotal
+}: {
+  data: { label: string; count: number }[];
+  baseTotal: number;
+}) {
   if (data.length === 0) {
     return <div className="dashboard-chart-empty">Nenhuma cidade disponível para comparação.</div>;
   }
 
   const max = Math.max(...data.map((item) => item.count), 1);
-  const total = data.reduce((sum, item) => sum + item.count, 0);
+  const { slices, coveragePercent } = cityShares(data, baseTotal);
 
   return (
     <nav className="dashboard-city-bars" aria-label="Empresas por cidade — clique para filtrar">
-      {data.map((item, index) => (
+      {slices.map((item, index) => (
         <Link
           key={item.label}
           to={`/app/opportunities?city=${encodeURIComponent(item.label)}`}
@@ -183,9 +199,13 @@ function CityColumnChart({ data }: { data: { label: string; count: number }[] })
             />
           </div>
           <span>{item.label}</span>
-          <small>{shareOf(item.count, total)}% da base</small>
+          <small>{item.percentOfBase}% da base</small>
         </Link>
       ))}
+      {/* Sem isto, sete colunas somando 28% pareceriam a base inteira. */}
+      <p className="dashboard-chart-footnote">
+        As {slices.length} maiores concentram {coveragePercent}% da base.
+      </p>
     </nav>
   );
 }
@@ -459,7 +479,7 @@ export function DashboardPage() {
               </div>
               <div className="card-body">
                 <p className="dashboard-chart-description">Compare o volume disponível e identifique onde sua prospecção está mais concentrada.</p>
-                <CityColumnChart data={citiesData} />
+                <CityColumnChart data={citiesData} baseTotal={total} />
               </div>
             </section>
           </div>

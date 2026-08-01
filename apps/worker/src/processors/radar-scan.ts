@@ -9,6 +9,7 @@ import {
 } from "@prospectflow/shared";
 import { logger } from "../lib/logger.js";
 import { getPlacesProvider } from "../providers/places/factory.js";
+import { dataSourceForProvider, isDemoSource } from "../providers/places/data-source.js";
 import { SearchPlanner } from "../providers/places/search-planner.js";
 import { enqueueEnrichmentBulk } from "../queues.js";
 import { registerProviderEvidence } from "../services/provider-evidence.js";
@@ -117,13 +118,7 @@ export async function processRadarScan(
   );
   for (const sample of selected) {
     const runToken = `${data.runToken}_${normalizeName(sample.category)}`;
-    const dataSourceByProvider = {
-      google: "GOOGLE_PLACES",
-      geoapify: "GEOAPIFY",
-      mock: "MOCK"
-    } as const;
-    const dataSource =
-      dataSourceByProvider[provider.name as keyof typeof dataSourceByProvider] ?? "MOCK";
+    const dataSource = dataSourceForProvider(provider.name);
     const existingSearch = await prisma.search.findFirst({
       where: {
         organizationId: data.organizationId,
@@ -148,7 +143,7 @@ export async function processRadarScan(
         processedCompanies: 0,
         dataSource,
         providerName: provider.name,
-        isDemoData: dataSource === "MOCK",
+        isDemoData: isDemoSource(dataSource),
         collectedAt: new Date(),
         providerRequestId: runToken,
         providerMetadata: {

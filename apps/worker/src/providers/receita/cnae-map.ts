@@ -11,6 +11,8 @@
  * Formato armazenado: 7 dígitos, sem pontuação (9602501), como vem no CSV.
  */
 
+import { CNAE_CATALOG } from "./cnae-catalog.generated.js";
+
 export interface CnaeGroup {
   /** Rótulo exibido ao usuário. */
   label: string;
@@ -188,7 +190,44 @@ export function mapNicheToCnaes(niche: string, keywords: string[] = []): string[
       for (const cnae of group.cnaes) matched.add(cnae);
     }
   }
-  return [...matched];
+  if (matched.size > 0) return [...matched];
+
+  /**
+   * Nenhum grupo curado conhece este termo. Antes disso significava ZERO
+   * resultado — não porque a Receita não tenha o ramo, mas porque ninguém
+   * digitou a palavra em `CNAE_GROUPS`. "Papelaria", "material de construção"
+   * e "ótica" existem na base e devolviam vazio.
+   *
+   * O catálogo oficial entra só AQUI, depois dos curados, e nunca junto: a
+   * descrição da Receita é mais ampla e casaria "bar" dentro de "barbearia",
+   * que é exatamente o erro que os grupos curados existem para evitar.
+   */
+  return matchByOfficialDescription(haystack);
+}
+
+/**
+ * Casa o termo do operador contra a descrição OFICIAL do CNAE.
+ *
+ * Exige que TODAS as palavras significativas do termo apareçam na descrição —
+ * "loja de brinquedos" não pode casar com qualquer descrição que contenha só
+ * "loja". Palavras de ligação são ignoradas porque não distinguem nada.
+ */
+const PALAVRAS_VAZIAS = new Set([
+  "de", "da", "do", "das", "dos", "e", "em", "para", "com", "a", "o", "as", "os", "loja", "lojas"
+]);
+
+function matchByOfficialDescription(haystack: string): string[] {
+  const termos = haystack
+    .split(/\s+/)
+    .filter((palavra) => palavra.length >= 3 && !PALAVRAS_VAZIAS.has(palavra));
+  if (termos.length === 0) return [];
+
+  const matched: string[] = [];
+  for (const [codigo, descricao] of CNAE_CATALOG) {
+    const alvo = normalize(descricao);
+    if (termos.every((termo) => alvo.includes(termo))) matched.push(codigo);
+  }
+  return matched;
 }
 
 /** Todos os CNAEs que o ingestor deve carregar (o recorte do Brasil inteiro). */
@@ -197,5 +236,10 @@ export function allProspectableCnaes(): string[] {
 }
 
 export function labelForCnae(cnae: string): string | null {
-  return CNAE_GROUPS.find((group) => group.cnaes.includes(cnae))?.label ?? null;
+  const curado = CNAE_GROUPS.find((group) => group.cnaes.includes(cnae))?.label;
+  if (curado) return curado;
+  // Sem rótulo curado, a descrição oficial é melhor do que `null` — que
+  // aparecia na tela como "Segmento não identificado" para um CNAE que a
+  // Receita descreve com todas as letras.
+  return CNAE_CATALOG.get(cnae) ?? null;
 }
