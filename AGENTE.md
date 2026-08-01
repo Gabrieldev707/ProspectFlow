@@ -36,9 +36,17 @@ os dados e os 6,6 milhões da Receita; o do Docker está vazio, e é para ele qu
 
 **A porta 3333 é do projeto Direito Vivo.** O ProspectFlow usa a **3334**.
 
-**O Vite troca de porta em silêncio.** Se 5173 estiver ocupada, ele anda para
-5174, 5175... até achar livre, e só avisa numa linha do log. Confira a porta
-real antes de dizer que "o front não subiu".
+**O Vite NÃO troca mais de porta em silêncio.** Antes, com 5173 ocupada, ele
+andava para 5174, 5175... e o app aparecia numa porta qualquer enquanto
+`localhost:5173` servia outro projeto. Agora `strictPort: true` faz falhar
+alto, e a porta padrão é a **5190** (fora da faixa disputada). Se falhar: ou
+sobrou instância viva, ou outro projeto tomou a porta — ajuste `WEB_PORT`.
+
+**Encerrar processos: filtrar só por "ProspectFlow" NÃO basta.** O script `dev`
+do web roda `node --env-file-if-exists=../../.env ./node_modules/vite/bin/vite.js`,
+com caminho relativo — a linha de comando não contém o nome do projeto. Por
+isso cada "reinício" deixava um Vite vivo, e as portas subiam a cada rodada.
+Filtre também por `--env-file-if-exists=../../.env`, excluindo `Direito Vivo`.
 
 **`prisma migrate dev` pede reset e apagaria a base.** Nunca aceite. Use
 `pnpm db:deploy`.
@@ -118,7 +126,12 @@ pnpm --filter @prospectflow/worker receita:razao     # preenche razão social fa
 pnpm --filter @prospectflow/worker places:enrich     # nota e avaliações (PAGO)
 pnpm --filter @prospectflow/worker places:fix        # devolve diretório ao funil
 pnpm --filter @prospectflow/worker fix:unverified    # desfaz ausência não verificada
+pnpm --filter @prospectflow/worker fix:endereco      # preenche addressLine faltante
+pnpm --filter @prospectflow/worker score:reprocessar # recalcula o score da base (grátis)
 ```
+
+`score:reprocessar` é o que fecha o ciclo depois de mudar a régua: sem ele a
+base fica com duas medidas convivendo, e o ranking mistura as duas.
 
 Todo script que grava tem `--dry-run`. Use antes.
 
