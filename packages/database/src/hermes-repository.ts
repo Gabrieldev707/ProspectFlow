@@ -67,6 +67,27 @@ export class HermesRepository {
       });
       if (!opportunity) throw new HermesOwnershipError();
 
+      /**
+       * Uma empresa tem UMA recomendação vigente por vez.
+       *
+       * Sem isto, reanalisar a mesma empresa empilhava aprovações: a fila
+       * chegou a 27 pendências para 14 empresas, com a BEBUS BAR aparecendo
+       * três vezes — uma por e-mail, duas por WhatsApp. O operador aprovaria
+       * as duas e abordaria o mesmo dono duas vezes, por canais diferentes e
+       * com argumentos diferentes. Isso não confunde o painel, queima o lead.
+       *
+       * A anterior vira SUPERSEDED, não REJECTED: ninguém a recusou. Ela fica
+       * no banco para o histórico do que o Hermes já recomendou.
+       */
+      await tx.approvalRequest.updateMany({
+        where: {
+          organizationId: input.organizationId,
+          companyId: input.companyId,
+          status: ApprovalStatus.PENDING
+        },
+        data: { status: ApprovalStatus.SUPERSEDED }
+      });
+
       return tx.hermesDecision.create({
         data: {
           organizationId: input.organizationId,

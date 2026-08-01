@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Copy,
   Globe,
@@ -224,6 +225,25 @@ export function CompanyDetailPage() {
             <button type="button" className="btn" onClick={() => setStatusDialogOpen(true)}>
               Mover etapa
             </button>
+            {/* A ficha é a tela onde se decide abordar — e era a única sem saída
+                para a proposta. O único link "criar proposta para este lead"
+                do app inteiro vivia dentro do drawer do Radar, um caminho que
+                só existe logo depois de uma varredura. Quem chegava aqui pelo
+                CRM, pelas Oportunidades ou pela busca precisava ir em Propostas
+                → Nova e procurar a mesma empresa de novo, pelo nome.
+
+                O serviço já recomendado vai junto: a proposta abre no que o
+                score apontou, em vez de começar no padrão. */}
+            <Link
+              className="btn btn-primary"
+              to={`/app/proposals/new?companyId=${encodeURIComponent(company.id)}${
+                opportunity.recommendedService && opportunity.recommendedService !== "UNKNOWN"
+                  ? `&service=${encodeURIComponent(opportunity.recommendedService)}`
+                  : ""
+              }`}
+            >
+              Criar proposta <ArrowRight size={15} />
+            </Link>
           </div>
         ) : null}
       </div>

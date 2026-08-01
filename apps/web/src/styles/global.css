@@ -5089,6 +5089,48 @@ p { margin: 0; }
 }
 .radar-maps-button:hover { color: #1c5cab; border-color: #aecdf2; background: #eaf3fc; text-decoration: none; }
 
+/* Saída do Radar para a ficha da empresa. É a ação que continua o trabalho
+   (contato, CRM, proposta), por isso pesa mais que "Ver evidências" e que o
+   link externo do Maps, que apenas conferem o dado. */
+.radar-open-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border: 1px solid #aecdf2;
+  border-radius: 8px;
+  color: #1c5cab;
+  background: #eaf3fc;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.radar-open-button:hover { color: #10386b; border-color: #1c5cab; background: #d9e9fa; text-decoration: none; }
+
+/* O nome da empresa no card do Hermes vira caminho para a ficha. A seta só
+   aparece de fato no hover para não competir com a decisão do card. */
+.hermes-company-link { display: inline-flex; align-items: center; gap: 4px; color: inherit; }
+.hermes-company-link svg { opacity: 0.45; transition: opacity 120ms ease; }
+.hermes-company-link:hover { color: #1c5cab; text-decoration: none; }
+.hermes-company-link:hover svg { opacity: 1; }
+
+/* Fecho do Orçamento: a faixa calculada precisa virar proposta sem o operador
+   decorar o número e recomeçar em outra tela. */
+.quote-next-step {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: #fafbfd;
+}
+.quote-next-step strong { display: block; font-size: 13.5px; }
+.quote-next-step span { font-size: 12.5px; color: var(--ink-secondary); }
+
 .radar-evidence-content { display: flex; flex-direction: column; gap: 18px; }
 .radar-company-summary { display: flex; align-items: center; gap: 11px; padding: 13px; border: 1px solid var(--border); border-radius: 11px; background: #fafbfd; }
 .radar-company-summary > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; }

@@ -1,6 +1,7 @@
 import {
   AlertCircle,
   ArrowRight,
+  ArrowUpRight,
   Building2,
   CheckCircle2,
   Globe,
@@ -13,6 +14,7 @@ import {
   Trash2
 } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import type { CompanyDTO, MarketOpportunityDTO, MarketRadarScanInput } from "@prospectflow/shared";
 import { ConfidenceBadge } from "../components/ConfidenceBadge.js";
 import { ConfirmDialog } from "../components/ConfirmDialog.js";
@@ -538,6 +540,15 @@ export function RadarPage() {
                             </a>
                           ) : null}
                           <button type="button" className="radar-detail-button" onClick={() => setSelectedCompany(company)}>Ver evidências <ArrowRight size={15} /></button>
+                          {/* O Radar terminava aqui: achava a empresa, mostrava as
+                              evidências e não deixava fazer nada com ela. Quem
+                              quisesse abordar precisava copiar o nome, ir em
+                              Empresas e procurar de novo. A ficha é onde estão o
+                              contato, o CRM e a proposta — o lead precisa chegar
+                              nela em um clique. */}
+                          <Link className="radar-open-button" to={`/app/companies/${company.id}`}>
+                            Abrir ficha <ArrowUpRight size={15} />
+                          </Link>
                         </div>
                       </article>
                     );

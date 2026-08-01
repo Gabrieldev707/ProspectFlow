@@ -1,6 +1,7 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
+  ArrowRight,
   Calculator,
   Check,
   Info,
@@ -8,7 +9,12 @@ import {
   Wand2
 } from "lucide-react";
 import { useState } from "react";
-import type { InterpretedQuoteDTO, PriceQuote } from "@prospectflow/shared";
+import { Link } from "react-router-dom";
+import {
+  RecommendedService,
+  type InterpretedQuoteDTO,
+  type PriceQuote
+} from "@prospectflow/shared";
 import { ErrorState, LoadingState } from "../components/states.js";
 import { api, apiErrorMessage } from "../lib/api.js";
 
@@ -304,6 +310,30 @@ export function QuotePage() {
               <b>Não incluso:</b> {quote.exclusions.join(" · ")}
             </p>
           ) : null}
+
+          {/* A tela calculava a faixa e parava ali: para usar o número era
+              preciso decorá-lo, sair, abrir Propostas, criar do zero e digitar
+              de novo. O orçamento é o passo ANTES da proposta — a saída
+              natural é essa. O serviço vai na URL quando o catálogo e o enum
+              usam a mesma chave; nas variantes que só existem no catálogo
+              (LANDING_PAGE_CUSTOM, INSTITUTIONAL_WEBSITE_5) o link vai sem ele
+              e o editor abre no padrão, em vez de nascer inválido. */}
+          <div className="quote-next-step">
+            <div>
+              <strong>Fechou o número?</strong>
+              <span>Abra a proposta com este serviço já escolhido.</span>
+            </div>
+            <Link
+              className="btn btn-primary"
+              to={
+                quote.service in RecommendedService
+                  ? `/app/proposals/new?service=${quote.service}`
+                  : "/app/proposals/new"
+              }
+            >
+              Criar proposta <ArrowRight size={16} />
+            </Link>
+          </div>
         </section>
       ) : null}
     </main>

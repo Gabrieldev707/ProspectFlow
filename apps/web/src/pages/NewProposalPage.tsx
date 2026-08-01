@@ -22,6 +22,20 @@ import { api, apiErrorMessage } from "../lib/api.js";
 import { SERVICE_LABELS } from "../lib/labels.js";
 import "../styles/polish.css";
 
+/**
+ * O `?service=` da URL vem de fora — do Orçamento, de um link salvo, de um
+ * histórico antigo. O catálogo de preços tem chaves que NÃO existem aqui
+ * (`LANDING_PAGE_CUSTOM`, `INSTITUTIONAL_WEBSITE_5`, `E_COMMERCE_CUSTOM`), e um
+ * `as RecommendedService` aceitaria qualquer uma delas em silêncio: o `<select>`
+ * ficaria sem opção correspondente e a proposta nasceria com serviço inválido.
+ *
+ * Valor desconhecido cai no padrão em vez de virar estado impossível.
+ */
+function parseServiceParam(raw: string | null): RecommendedService {
+  if (raw && raw in RecommendedService) return raw as RecommendedService;
+  return RecommendedService.LANDING_PAGE;
+}
+
 export function NewProposalPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -30,8 +44,8 @@ export function NewProposalPage() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search.trim());
   const [title, setTitle] = useState("");
-  const [service, setService] = useState<RecommendedService>(
-    (params.get("service") as RecommendedService) || RecommendedService.LANDING_PAGE
+  const [service, setService] = useState<RecommendedService>(() =>
+    parseServiceParam(params.get("service"))
   );
   const [error, setError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);

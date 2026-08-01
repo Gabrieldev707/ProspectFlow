@@ -218,6 +218,10 @@ enum ApprovalStatus {
   APPROVED
   REJECTED
   EXPIRED
+  /// Uma análise mais nova da MESMA empresa tomou o lugar desta.
+  /// Não é REJECTED (o operador recusou) nem EXPIRED (o prazo venceu):
+  /// ninguém decidiu nada, ela apenas deixou de ser a recomendação vigente.
+  SUPERSEDED
 }
 
 enum AgentExecutionStatus {

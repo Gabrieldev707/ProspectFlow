@@ -1,5 +1,6 @@
 import {
   ArrowRight,
+  ArrowUpRight,
   Bot,
   CheckCircle2,
   Clock3,
@@ -8,6 +9,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { useCallback, useState } from "react";
+import { Link } from "react-router-dom";
 import type { HermesApprovalDTO } from "@prospectflow/shared";
 import { HermesApprovalDrawer } from "../components/HermesApprovalDrawer.js";
 import { EmptyState, ErrorState, LoadingState } from "../components/states.js";
@@ -70,7 +72,22 @@ export function HermesApprovalsPage() {
                     <span className={`hermes-priority hermes-priority-${approval.decision.priority.toLowerCase()}`}>{PRIORITY_LABELS[approval.decision.priority]}</span>
                     <span className="hermes-card-time"><Clock3 size={13} /> {formatDateTime(approval.createdAt)}</span>
                   </div>
-                  <div className="hermes-company-heading"><span>{approval.company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span><div><h3>{approval.company.name}</h3><p>{approval.summary}</p></div></div>
+                  {/* O card decidia canal, serviço e preço da empresa sem
+                      oferecer nenhum caminho até ela. Antes de aprovar uma
+                      abordagem o operador quer conferir a ficha — endereço,
+                      contatos, histórico — e isso exigia sair e buscar pelo
+                      nome em Empresas. */}
+                  <div className="hermes-company-heading">
+                    <span>{approval.company.name.slice(0, 2).toLocaleUpperCase("pt-BR")}</span>
+                    <div>
+                      <h3>
+                        <Link to={`/app/companies/${approval.companyId}`} className="hermes-company-link">
+                          {approval.company.name} <ArrowUpRight size={14} />
+                        </Link>
+                      </h3>
+                      <p>{approval.summary}</p>
+                    </div>
+                  </div>
                   <div className="hermes-card-recommendation"><Bot size={17} /><p>{approval.decision.approach.mainArgument}</p></div>
                   <div className="hermes-card-facts">
                     <div>

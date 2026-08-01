@@ -99,6 +99,37 @@ describe("HermesRepository", () => {
     expect(rejected).toMatchObject({ status: ApprovalStatus.REJECTED, rejectionReason: "Serviço incorreto" });
   });
 
+  /**
+   * A fila real chegou a 27 pendências para 14 empresas porque reanalisar
+   * empilhava em vez de substituir. Uma empresa aparecia três vezes, com
+   * canais diferentes, e aprovar duas significava abordar o mesmo dono duas
+   * vezes. Os testes acima passavam: nenhum criava duas decisões e depois
+   * olhava a fila.
+   */
+  it("mantem uma unica aprovacao vigente por empresa", async () => {
+    const repository = new HermesRepository(getPrisma());
+    const organizationId = organizationIds[0] ?? "";
+
+    const primeira = await repository.createDecisionWithApproval(decisionInput());
+    const segunda = await repository.createDecisionWithApproval({
+      ...decisionInput(),
+      recommendedChannel: HermesChannel.EMAIL
+    });
+
+    const pendentes = await repository.findPendingApprovals(organizationId);
+    const daEmpresa = pendentes.filter((approval) => approval.companyId === companyIds[0]);
+
+    expect(daEmpresa).toHaveLength(1);
+    expect(daEmpresa[0]?.id).toBe(segunda.approvalRequest?.id);
+
+    // A anterior continua no banco — SUPERSEDED, não REJECTED: ninguém recusou.
+    const anterior = await getPrisma().approvalRequest.findUnique({
+      where: { id: primeira.approvalRequest?.id ?? "" }
+    });
+    expect(anterior?.status).toBe(ApprovalStatus.SUPERSEDED);
+    expect(anterior?.rejectionReason).toBeNull();
+  });
+
   it("rejects cross-tenant opportunity/company combinations", async () => {
     const repository = new HermesRepository(getPrisma());
     await expect(repository.createDecisionWithApproval({
