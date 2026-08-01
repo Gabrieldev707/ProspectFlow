@@ -18,6 +18,9 @@ na tela, número mais baixo do que deveria, e uma explicação plausível à mã
 | "Barbearia formalizada é rara" | 71% da base sem nome; o dedupe por nome colapsava tudo num registro |
 | Leads sem site subindo bonito | Recusa por falta de crédito virava "ausência verificada" |
 | Score baixo em todo lead | Ausência confirmada tratada como desconhecida |
+| Fila do Hermes cheia | Reanálise empilhava: 27 pendências para 14 empresas |
+| "Sem site (confirmado)" | Duas buscas sem achar ≠ não ter. **45% tinham site** |
+| Aprendizado com selo verde | A amostra contava leads descobertos, não abordagens |
 
 **A regra que vale mais que qualquer outra aqui:** quando um número parecer
 baixo *mas explicável*, confira contra a fonte antes de aceitar a explicação.
@@ -82,6 +85,14 @@ operador a abordar a empresa errada com o argumento errado.
   um era da página e não dizia isso.
 - **Conte contato distinto, não linha de empresa.** Existe caso real de 125
   CNPJs compartilhando um telefone: para prospecção isso é 1 contato.
+- **"Verificado" precisa dizer POR QUEM.** `NOT_FOUND_AFTER_SEARCH` significa
+  apenas "duas buscas do Serper não acharam" — medido em 400 empresas de score
+  alto, **45% tinham site**. O Google Maps acha o que a busca não acha. Uma
+  verificação e duas verificações são estados diferentes e a tela precisa
+  distinguir: ver `apps/web/src/lib/website-absence.ts`.
+- **Gravar que a checagem aconteceu, não só o resultado.** Enquanto o
+  enriquecimento não escrevia `enrichedAt` em toda consulta, "conferido e não
+  mudou nada" era indistinguível de "nunca conferido".
 
 ---
 

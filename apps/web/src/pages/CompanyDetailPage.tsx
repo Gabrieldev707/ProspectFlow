@@ -604,8 +604,14 @@ export function CompanyDetailPage() {
             </div>
             <div className="card-body section-stack">
               {!company.websiteUrl ? (
+                /* Este painel afirmava "não possui site" logo abaixo do aviso
+                   de que a verificação pode estar errada — duas frases opostas
+                   na mesma tela. Quem lê acredita na mais confiante, que é
+                   justamente a que erra 45% quando só a busca conferiu. */
                 <p className="muted small">
-                  Esta empresa não possui site — essa é a principal oportunidade.
+                  {absence.safeToPitch
+                    ? "Nenhum site encontrado por busca nem pelo Google Maps — essa é a principal oportunidade."
+                    : absence.hint}
                 </p>
               ) : !websiteAnalysis || websiteAnalysis.status === "PENDING" ? (
                 <p className="muted small">Análise ainda não realizada.</p>
