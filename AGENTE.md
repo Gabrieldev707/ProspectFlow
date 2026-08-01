@@ -110,6 +110,23 @@ Descoberta pela Receita é **grátis** (SQL local). O que custa é confirmar
 ausência de site e puxar nota. Base maior não custa mais para montar — custa
 mais para qualificar.
 
+> **⚠ "Descoberta é grátis" é meia verdade, e a metade que falta custa caro.**
+>
+> A busca no CNPJ é SQL local, sim. Mas **toda empresa descoberta entra
+> automaticamente na fila de website-analysis**, e essa etapa chama o Serper com
+> `maxQueries: 2`. Criar uma pesquisa de 60 empresas não custa 0 — custa até
+> 120 consultas.
+>
+> Em 01/08/2026 rodei 16 pesquisas anunciando ao operador que era grátis. O
+> contador do dia foi de 400 (autorizadas) para **2.300**. Ninguém pediu isso.
+>
+> Antes de criar pesquisa em lote, faça a conta: `nº de pesquisas × maxResults
+> × 2`. Se passar do que o operador autorizou, pergunte de novo.
+>
+> O `SERPER_DAILY_LIMIT` foi o que impediu o estrago virar desastre: ao bater o
+> teto, 887 empresas ficaram `UNKNOWN` em vez de virarem "sem site" sem
+> ninguém ter conferido. O guarda-corpo funcionou — não conte com ele de novo.
+
 ---
 
 ## 6. Ao reverter uma decisão que já estava no código
