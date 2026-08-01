@@ -5508,3 +5508,15 @@ a.dashboard-city-column:focus-visible {
   a.pipeline-stage-row,
   a.dashboard-city-column { transition: none; }
 }
+
+/* O motivo da recomendação era cortado numa linha só, no meio da frase:
+   "Empresa consolidada sem site encontrado na..." — o operador lia metade do
+   argumento que vai usar na abordagem. Duas linhas cabem a frase inteira na
+   maioria dos casos, e o corte, quando acontece, cai no fim. */
+.recommendation-cell small {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.35;
+}
