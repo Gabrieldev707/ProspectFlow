@@ -23,6 +23,8 @@ na tela, número mais baixo do que deveria, e uma explicação plausível à mã
 | Aprendizado com selo verde | A amostra contava leads descobertos, não abordagens |
 | Pesquisa da Receita "COMPLETED, 60 empresas" | Gravada como `MOCK`: um clique em "limpar dados demo" levaria 3.229 empresas e os 203 leads máxima |
 | Ranking de crescimento convincente | Media o artefato de `dataSituacao`, não o mercado — todo ramo "cresce" 6x |
+| Instagram detectado no site do lead | Guardava só `hasInstagramLink: true`; a URL era descartada |
+| 1.100 evidências de Instagram coletadas | Nenhuma chegou à ficha; a régua rejeitava `CROL` → `@crol.odonto` |
 
 **A regra que vale mais que qualquer outra aqui:** quando um número parecer
 baixo *mas explicável*, confira contra a fonte antes de aceitar a explicação.
@@ -103,6 +105,14 @@ operador a abordar a empresa errada com o argumento errado.
   do Aprendizado) e por `clearMarketRadarHistory`, que APAGA o que está marcado
   como demo. Hoje `data-source.ts` é o único mapa e **lança erro** para provedor
   desconhecido.
+- **Canal de contato errado é pior do que canal ausente.** Instagram na ficha
+  vira um caminho que o operador usa achando que é o cliente — e a abordagem
+  vai para um estranho, enquanto o lead bom fica marcado como "já abordado".
+  Por isso `instagram-match.ts` descarta palavra de RAMO antes de comparar
+  ("odontologia" casa com as oito clínicas de Patos) e só grava `FORTE`. E
+  casar o nome **não é** confirmar que o perfil existe: `instagram-titulo.ts`
+  abre a página no navegador, porque `curl` recebe só o login wall. Mesma
+  distinção que separou "a busca não achou" de "não tem site".
 - **Crescimento medido em `dataSituacao` precisa de linha de base.** O campo é
   atualizado em qualquer alteração cadastral, e só carregamos ATIVAS: o varejo
   inteiro "cresce" 6x de 2013 a 2025. Comparar um ramo com o próprio passado

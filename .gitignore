@@ -32,3 +32,7 @@ graphify-out/
 # Saida da analise de crescimento — regerada por `crescimento:analisar`,
 # muda a cada carga da Receita e nao deve virar diff de codigo.
 apps/worker/crescimento-por-estado.json
+
+# Saidas das revisoes de Instagram — listas de trabalho, nao codigo.
+apps/worker/instagram-para-revisar.csv
+apps/worker/instagram-desfeitos.csv
