@@ -106,7 +106,13 @@ export function OpportunitiesPage() {
   const data = opportunitiesQuery.data;
   const pageItems = data?.items ?? [];
   const hotCount = pageItems.filter((item) => item.score >= 75).length;
-  const noWebsiteCount = pageItems.filter((item) => !item.company.websiteUrl).length;
+  // Ausência de site precisa ser VERIFICADA para virar argumento de venda.
+  // `!websiteUrl` também é verdade para quem ninguém pesquisou (UNKNOWN), e
+  // contar os dois juntos leva o operador a abordar dizendo "vi que vocês não
+  // têm site" para uma empresa que tem.
+  const noWebsiteCount = pageItems.filter(
+    (item) => item.company.websiteStatus === "NOT_FOUND_AFTER_SEARCH"
+  ).length;
   const favoriteCount = pageItems.filter((item) => item.favorite).length;
   const filtersActive = searchParams.size > 0;
 
@@ -120,7 +126,7 @@ export function OpportunitiesPage() {
       <section className="metric-strip" aria-label="Resumo das oportunidades">
         <div className="metric-strip-item"><span className="metric-icon metric-icon-blue"><Target size={17} /></span><div><strong>{data?.total ?? "—"}</strong><span>Oportunidades encontradas</span></div></div>
         <div className="metric-strip-item"><span className="metric-icon metric-icon-violet"><Flame size={17} /></span><div><strong>{hotCount}</strong><span>Score alto nesta página</span></div></div>
-        <div className="metric-strip-item"><span className="metric-icon metric-icon-yellow"><Sparkles size={17} /></span><div><strong>{noWebsiteCount}</strong><span>Oportunidades sem site</span></div></div>
+        <div className="metric-strip-item"><span className="metric-icon metric-icon-yellow"><Sparkles size={17} /></span><div><strong>{noWebsiteCount}</strong><span>Sem site nesta página</span></div></div>
         <div className="metric-strip-item"><span className="metric-icon metric-icon-green"><Star size={17} /></span><div><strong>{favoriteCount}</strong><span>Favoritas nesta página</span></div></div>
       </section>
 

@@ -255,8 +255,10 @@ export function DashboardPage() {
     },
     {
       label: "Empresas sem site",
+      // "sem contato" se lê como "sem meio de contato" — e a maioria tem
+      // telefone. O número é de quem AINDA NÃO FOI ABORDADO.
       value: summary?.companiesWithoutWebsite ?? 0,
-      detail: `${summary?.opportunitiesWithoutContact ?? 0} oportunidades sem contato`,
+      detail: `${summary?.opportunitiesWithoutContact ?? 0} ainda não abordadas`,
       icon: Globe2,
       tone: "yellow"
     },

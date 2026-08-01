@@ -1,0 +1,148 @@
+# AGENTE — como trabalhar neste repositório
+
+> Para Claude Code, Codex ou qualquer agente que for mexer no código.
+> [`OPERACAO.md`](./OPERACAO.md) é para **operar** a prospecção;
+> [`HERMES.md`](./HERMES.md) é a regra do motor comercial;
+> este aqui é sobre **alterar o código sem quebrar o produto**.
+
+---
+
+## 1. O modo de falha desta base é o SILÊNCIO
+
+Todo bug sério encontrado aqui até hoje tinha a mesma assinatura: **nenhum erro
+na tela, número mais baixo do que deveria, e uma explicação plausível à mão.**
+
+| O que apareceu | O que era |
+|---|---|
+| Cidade com poucas empresas | Município com acento não casava — a Receita grava sem acento |
+| "Barbearia formalizada é rara" | 71% da base sem nome; o dedupe por nome colapsava tudo num registro |
+| Leads sem site subindo bonito | Recusa por falta de crédito virava "ausência verificada" |
+| Score baixo em todo lead | Ausência confirmada tratada como desconhecida |
+
+**A regra que vale mais que qualquer outra aqui:** quando um número parecer
+baixo *mas explicável*, confira contra a fonte antes de aceitar a explicação.
+Explicação plausível é exatamente o que faz o bug sobreviver.
+
+Ao escrever código novo, prefira **erro visível a resultado vazio**. Uma busca
+que devolve zero sem dizer por quê custa semanas.
+
+---
+
+## 2. Ambiente — leia antes de rodar
+
+**Dois PostgreSQL disputam a porta 5432.** O nativo do Windows (v17) tem todos
+os dados e os 6,6 milhões da Receita; o do Docker está vazio, e é para ele que o
+`docker-compose.yml` aponta. **Suba com `pnpm dev`, nunca `docker compose up`.**
+
+**A porta 3333 é do projeto Direito Vivo.** O ProspectFlow usa a **3334**.
+
+**O Vite troca de porta em silêncio.** Se 5173 estiver ocupada, ele anda para
+5174, 5175... até achar livre, e só avisa numa linha do log. Confira a porta
+real antes de dizer que "o front não subiu".
+
+**`prisma migrate dev` pede reset e apagaria a base.** Nunca aceite. Use
+`pnpm db:deploy`.
+
+**`apps/worker/receita-data/` tem ~21 GB.** Está no `.gitignore`; não remova
+essa linha.
+
+**Cliente psql compatível:** `C:\Program Files\PostgreSQL\17\bin\`. O 16 falha
+com erro de versão no `pg_dump`.
+
+---
+
+## 3. Antes de commitar
+
+```bash
+pnpm typecheck && pnpm lint && pnpm test
+```
+
+Commit só com os três verdes. Push é decisão do operador — não publique sem ele
+pedir.
+
+---
+
+## 4. Ao mexer em contagem ou métrica
+
+Este produto vende com base em número. Um KPI errado não é cosmético: leva o
+operador a abordar a empresa errada com o argumento errado.
+
+- **`websiteUrl: null` NÃO é "sem site".** Só `NOT_FOUND_AFTER_SEARCH` é. Esse
+  erro já apareceu no scoring, no dashboard e na tela de oportunidades.
+- **Diga o escopo no rótulo.** "19 sem site" ao lado de "1.782 sem site" em
+  outra tela destrói a confiança no painel inteiro — os dois estavam certos,
+  um era da página e não dizia isso.
+- **Conte contato distinto, não linha de empresa.** Existe caso real de 125
+  CNPJs compartilhando um telefone: para prospecção isso é 1 contato.
+
+---
+
+## 5. Ao mexer em qualquer coisa que gasta dinheiro
+
+O Serper é pago por consulta. Antes de rodar varredura:
+
+- Confirme o limite **com o operador**, em número
+- `SERPER_DAILY_LIMIT` é o teto global do dia; a chave da empresa evita repetir
+- **Recusa precisa dizer o motivo.** "Já pesquisei esta empresa" e "o orçamento
+  acabou" significam coisas opostas — colapsar as duas num booleano já marcou
+  75 empresas como verificadas sem nenhuma busca
+
+Descoberta pela Receita é **grátis** (SQL local). O que custa é confirmar
+ausência de site e puxar nota. Base maior não custa mais para montar — custa
+mais para qualificar.
+
+---
+
+## 6. Ao reverter uma decisão que já estava no código
+
+Se um comentário ou teste diz explicitamente *"fazemos X e não Y"*, alguém
+pensou nisso antes. Reverter pode estar certo — o produto aprendeu coisas desde
+então — mas:
+
+1. Diga ao operador que está revertendo, e por quê
+2. Atualize o teste que documentava a decisão antiga, registrando a inversão e
+   o motivo
+3. Não faça em silêncio
+
+> Exemplo real: havia um teste dizendo *"rejeita celular sem o nono dígito em
+> vez de gerar um número plausível"*. A medição mostrou que isso custava 79% dos
+> leads. A reversão foi certa — e está documentada no teste, não escondida.
+
+---
+
+## 7. Scripts de manutenção
+
+```bash
+pnpm --filter @prospectflow/worker receita:load      # carrega Dados Abertos do CNPJ
+pnpm --filter @prospectflow/worker receita:razao     # preenche razão social faltante
+pnpm --filter @prospectflow/worker places:enrich     # nota e avaliações (PAGO)
+pnpm --filter @prospectflow/worker places:fix        # devolve diretório ao funil
+pnpm --filter @prospectflow/worker fix:unverified    # desfaz ausência não verificada
+```
+
+Todo script que grava tem `--dry-run`. Use antes.
+
+---
+
+## 8. Trabalho longo em background
+
+- O **JWT expira em 15 minutos** — varredura longa precisa renovar o token a
+  cada alvo, ou morre no meio com 401
+- **`POST /searches/:id/run` não tem corpo.** Mandar `Content-Type: application/json`
+  faz o Fastify tentar parsear vazio e recusar — a pesquisa fica presa em DRAFT
+- **Não edite código enquanto um script bate na API.** O `tsx watch` reinicia o
+  servidor e derruba a requisição em voo
+- Job "encerrado" pelo Node **pode continuar rodando dentro do Postgres**.
+  Confira `pg_stat_activity` antes de concluir que parou
+
+---
+
+## 9. O que um agente nunca faz aqui
+
+- Enviar mensagem, DM ou e-mail para empresa
+- Aprovar item da fila
+- Gastar API paga sem limite confirmado
+- Aceitar `prisma migrate reset`
+- Alterar preço do catálogo por conta própria
+- Afirmar que algo está no ar só porque respondeu HTTP 200 — **confira o
+  conteúdo**. Um domínio abandonado pode ter sido reocupado por outro projeto

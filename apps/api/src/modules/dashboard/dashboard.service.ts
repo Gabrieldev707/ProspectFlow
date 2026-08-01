@@ -34,10 +34,18 @@ export class DashboardService {
       this.prisma.opportunity.count({
         where: { organizationId, priority: "VERY_HIGH" }
       }),
+      // "Sem site" no painel precisa significar AUSÊNCIA VERIFICADA, não
+      // ausência de URL. Contar `websiteUrl: null` incluía as empresas em
+      // UNKNOWN — aquelas que ninguém chegou a pesquisar, porque o orçamento
+      // do Serper acabou. O número virava maior e mais bonito, e o operador
+      // abordaria dizendo "vi que vocês não têm site" para quem tem.
+      //
+      // A mesma distinção já vale no scoring: UNKNOWN é sinal fraco,
+      // NOT_FOUND_AFTER_SEARCH é a tese de venda.
       this.prisma.company.count({
         where: {
           organizationId,
-          websiteUrl: null,
+          websiteStatus: "NOT_FOUND_AFTER_SEARCH",
           opportunities: { some: { organizationId } }
         }
       }),
