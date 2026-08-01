@@ -181,15 +181,10 @@ export class ReceitaPlacesProvider implements PlacesProvider {
   }
 }
 
-/**
- * O que esta fonte sabe informar. O motor de score usa isto para NÃO penalizar
- * a empresa por não ter nota/avaliações — a Receita simplesmente não tem esse
- * campo, e ausência de dado não é sinal negativo.
- */
-export const RECEITA_CAPABILITIES = {
-  ratings: false,
-  reviewsCount: false,
-  reliableBusinessStatus: true
-} as const;
+// As capacidades desta fonte vivem em `PROVIDER_CAPABILITIES`, no pacote
+// shared, junto com as dos outros providers. Existia aqui uma cópia que nunca
+// foi ligada em lugar nenhum: o motor lia o mapa central, não encontrava
+// "receita", caía no padrão `ratings: true` e trancava o bônus de validação.
+// Duas fontes de verdade para a mesma coisa, e a que valia estava errada.
 
 export { normalizeName };

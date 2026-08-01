@@ -363,11 +363,30 @@ export class OpportunityScoringService {
     //   so the record is not penalized for a field that never exists there.
     const reputationValidated =
       (business.rating ?? 0) >= 4.5 && (business.reviewsCount ?? 0) >= 100;
+
+    // A validação por proxy precisa usar o que a FONTE oferece, não o que ela
+    // estruturalmente não tem — é exatamente para isso que `capabilities`
+    // existe.
+    //
+    // Exigir Instagram ou WhatsApp confirmado deixava o bônus trancado: a
+    // Receita nunca preenche `whatsapp` (só telefone) e o Instagram aparece em
+    // ~7% dos leads. O resultado medido foi 1.859 oportunidades empilhadas em
+    // MEDIUM, com teto de 47 e prioridade alta pedindo 55.
+    //
+    // Quando a fonte confirma a SITUAÇÃO CADASTRAL — e a Receita é a melhor do
+    // país nisso — "empresa ativa + telefone + endereço completo" já prova o
+    // que o proxy precisa provar: o negócio existe, opera e é alcançável. Rede
+    // social vira reforço, não requisito.
+    const canalSocial = business.hasInstagram || business.hasWhatsapp;
+    const registroOficialConfirma =
+      capabilities.reliableBusinessStatus &&
+      business.businessStatus === BusinessStatus.OPERATIONAL;
+
     const proxyValidated =
       !capabilities.ratings &&
       business.hasPhone &&
       business.hasFullAddress &&
-      (business.hasInstagram || business.hasWhatsapp);
+      (canalSocial || registroOficialConfirma);
 
     if (!reputationValidated && !proxyValidated) return;
 

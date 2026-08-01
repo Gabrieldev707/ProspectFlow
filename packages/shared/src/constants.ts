@@ -115,6 +115,33 @@ export const PROVIDER_CAPABILITIES: Record<string, PlacesProviderCapabilities> =
     website: true,
     phone: true,
     openingHours: true
+  },
+  /**
+   * A Receita faltava aqui, e a omissão custava caro.
+   *
+   * Sem entrada, `capabilitiesForProvider("receita")` caía no padrão, que
+   * declara `ratings: true` — o motor passava a acreditar que a Receita
+   * fornece nota. Duas consequências:
+   *
+   *   1. a ausência de nota virava lacuna de dado, derrubando a confiança;
+   *   2. o bônus "negócio validado sem site" (25 pontos) exige
+   *      `!capabilities.ratings` como alternativa à reputação. Com `true`,
+   *      essa porta ficava trancada e NENHUM lead da Receita conseguia os 25.
+   *
+   * Efeito medido: o teto do score parava em 47, a régua de prioridade alta
+   * pede 55, e 1.859 oportunidades ficavam empilhadas em MEDIUM. O painel
+   * prometia priorizar e devolvia uma lista plana.
+   *
+   * `situacaoCadastral` é o dado mais confiável que existe sobre a empresa
+   * estar viva — daí `reliableBusinessStatus: true`, diferente do OSM.
+   */
+  receita: {
+    ratings: false,
+    reviewsCount: false,
+    reliableBusinessStatus: true,
+    website: false,
+    phone: true,
+    openingHours: false
   }
 };
 
