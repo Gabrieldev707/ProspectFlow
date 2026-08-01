@@ -5459,3 +5459,52 @@ p { margin: 0; }
   .quote-result-headline { grid-template-columns: 1fr; }
   .quote-scope-grid { grid-template-columns: 1fr; }
 }
+
+/* --------------------------------------------------------------------------
+   Gráficos navegáveis.
+
+   Os gráficos mostravam onde está a demanda e não havia como chegar até ela —
+   o número era informação morta. Cada fatia, etapa e barra agora abre a lista
+   já filtrada. O que é clicável precisa parecer clicável.
+   -------------------------------------------------------------------------- */
+
+.dashboard-legend-row,
+a.pipeline-stage-row,
+a.dashboard-city-column {
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+  border-radius: 8px;
+  transition: background-color 120ms ease, transform 120ms ease;
+}
+
+.dashboard-legend-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto auto;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.4rem;
+}
+
+.dashboard-legend-row:hover,
+a.pipeline-stage-row:hover,
+a.dashboard-city-column:hover {
+  background: rgba(42, 120, 214, 0.08);
+}
+
+a.dashboard-city-column:hover span[style] {
+  filter: brightness(1.08);
+}
+
+.dashboard-legend-row:focus-visible,
+a.pipeline-stage-row:focus-visible,
+a.dashboard-city-column:focus-visible {
+  outline: 2px solid #2a78d6;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dashboard-legend-row,
+  a.pipeline-stage-row,
+  a.dashboard-city-column { transition: none; }
+}

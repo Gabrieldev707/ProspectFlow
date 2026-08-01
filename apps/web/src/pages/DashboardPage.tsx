@@ -52,6 +52,8 @@ const PIPELINE_COLORS = [
 const SERVICE_COLORS = ["#4f46a5", "#6b63cf", "#3383c5", "#18a17a", "#d79833", "#c75b73", "#7c8798"];
 
 interface ChartDatum {
+  /** Valor do enum usado no filtro da lista — a legenda leva ate ela. */
+  key: string;
   label: string;
   count: number;
   color: string;
@@ -87,13 +89,18 @@ function PipelineDistribution({ data }: { data: ChartDatum[] }) {
         {data.map((item) => {
           const share = shareOf(item.count, total);
           return (
-            <div key={item.label} className="pipeline-stage-row">
+            <Link
+              key={item.label}
+              to={`/app/opportunities?status=${encodeURIComponent(item.key)}`}
+              className="pipeline-stage-row"
+              title={`Ver as ${item.count} oportunidades em ${item.label}`}
+            >
               <span className="pipeline-stage-dot" style={{ background: item.color }} />
               <span>{item.label}</span>
               <div className="pipeline-stage-track"><span style={{ width: `${share}%`, background: item.color }} /></div>
               <strong>{item.count.toLocaleString("pt-BR")}</strong>
               <small>{share}%</small>
-            </div>
+            </Link>
           );
         })}
       </div>
@@ -127,14 +134,22 @@ function ServiceDonutChart({ data }: { data: ChartDatum[] }) {
           <div><strong>{total}</strong><span>recomendações</span></div>
         </div>
       </div>
+      {/* A legenda era texto morto: o gráfico mostrava onde está a demanda e
+          não havia como chegar até ela. Cada linha agora abre a lista já
+          filtrada por aquele serviço — que é a razão de olhar o gráfico. */}
       <div className="dashboard-chart-legend">
         {data.map((item) => (
-          <div key={item.label}>
+          <Link
+            key={item.label}
+            to={`/app/opportunities?recommendedService=${encodeURIComponent(item.key)}`}
+            className="dashboard-legend-row"
+            title={`Ver as ${item.count} oportunidades de ${item.label}`}
+          >
             <span className="dashboard-legend-dot" style={{ background: item.color }} />
-            <span title={item.label}>{item.label}</span>
+            <span>{item.label}</span>
             <strong>{item.count}</strong>
             <small>{shareOf(item.count, total)}%</small>
-          </div>
+          </Link>
         ))}
       </div>
     </div>
@@ -150,9 +165,14 @@ function CityColumnChart({ data }: { data: { label: string; count: number }[] })
   const total = data.reduce((sum, item) => sum + item.count, 0);
 
   return (
-    <div className="dashboard-city-bars" role="img" aria-label="Comparação de empresas por cidade">
+    <nav className="dashboard-city-bars" aria-label="Empresas por cidade — clique para filtrar">
       {data.map((item, index) => (
-        <div key={item.label} className="dashboard-city-column" title={`${item.label}: ${item.count} empresas`}>
+        <Link
+          key={item.label}
+          to={`/app/opportunities?city=${encodeURIComponent(item.label)}`}
+          className="dashboard-city-column"
+          title={`Ver as ${item.count} empresas de ${item.label}`}
+        >
           <strong>{item.count}</strong>
           <div className="dashboard-city-column-track">
             <span
@@ -164,9 +184,9 @@ function CityColumnChart({ data }: { data: { label: string; count: number }[] })
           </div>
           <span>{item.label}</span>
           <small>{shareOf(item.count, total)}% da base</small>
-        </div>
+        </Link>
       ))}
-    </div>
+    </nav>
   );
 }
 
@@ -212,12 +232,14 @@ export function DashboardPage() {
   const funnelData = (funnelQuery.data ?? [])
     .filter((stage) => stage.count > 0)
     .map((stage, index) => ({
+      key: stage.status,
       label: OPPORTUNITY_STATUS_LABELS[stage.status],
       count: stage.count,
       color: PIPELINE_COLORS[index % PIPELINE_COLORS.length] ?? CHART.series
     }));
 
   const servicesData = (servicesQuery.data ?? []).slice(0, 7).map((slice, index) => ({
+    key: slice.service,
     label: SERVICE_LABELS[slice.service],
     count: slice.count,
     color: SERVICE_COLORS[index % SERVICE_COLORS.length] ?? CHART.series
