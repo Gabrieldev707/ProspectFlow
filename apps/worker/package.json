@@ -14,7 +14,8 @@
     "places:enrich": "tsx --env-file-if-exists=../../.env src/scripts/enrich-places.ts",
     "places:fix": "tsx --env-file-if-exists=../../.env src/scripts/fix-directory-websites.ts",
     "fix:unverified": "tsx --env-file-if-exists=../../.env src/scripts/fix-unverified-absence.ts",
-    "receita:razao": "tsx --env-file-if-exists=../../.env src/scripts/fill-razao-social.ts"
+    "receita:razao": "tsx --env-file-if-exists=../../.env src/scripts/fill-razao-social.ts",
+    "fix:endereco": "tsx --env-file-if-exists=../../.env src/scripts/backfill-address.ts"
   },
   "dependencies": {
     "@prospectflow/ai": "workspace:*",

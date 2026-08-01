@@ -144,6 +144,13 @@ export async function processCompanyDiscovery(
               facebookUrl: external.facebookUrl,
               linkedinUrl: external.linkedinUrl,
               googleMapsUrl: external.googleMapsUrl,
+              // O provider monta o endereço e o adapter o carrega, mas a
+              // persistência o descartava. Isso derrubava `hasFullAddress` para
+              // 99,7% da base, e com ele o bônus de 25 pontos "negócio validado
+              // sem site" — o teto do score caía de ~72 para ~47, TUDO virava
+              // MEDIUM e o filtro "score alto" (>= 75) nunca encontrava nada.
+              // O painel prometia priorizar e devolvia uma lista plana.
+              addressLine: external.addressLine,
               district: external.district,
               city: external.city,
               state: external.state,
@@ -180,6 +187,7 @@ export async function processCompanyDiscovery(
               facebookUrl: external.facebookUrl ?? undefined,
               linkedinUrl: external.linkedinUrl ?? undefined,
               googleMapsUrl: external.googleMapsUrl ?? undefined,
+              addressLine: external.addressLine ?? undefined,
               district: external.district ?? undefined,
               city: external.city ?? undefined,
               state: external.state ?? undefined,
