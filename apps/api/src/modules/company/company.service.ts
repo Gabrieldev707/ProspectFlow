@@ -7,6 +7,7 @@ import {
 } from "@prospectflow/shared";
 import { NotFoundError } from "../../lib/errors.js";
 import { paginate, skipTake } from "../../lib/pagination.js";
+import { cityBranches, stripAccents, textSearchBranches } from "../../lib/text-search.js";
 import {
   serializeAIAnalysis,
   serializeCompany,
@@ -31,12 +32,12 @@ export class CompanyService {
     };
     const where: Prisma.CompanyWhereInput = {
       organizationId,
-      ...(name
-        ? { name: { contains: name, mode: "insensitive" } }
-        : {}),
-      ...(query.city ? { city: { equals: query.city, mode: "insensitive" } } : {}),
+      // Ver `lib/text-search.ts`: `equals` exigia o texto exato e devolvia
+      // lista vazia sem erro para qualquer variação de grafia.
+      ...(name ? { OR: textSearchBranches(name) } : {}),
+      ...(query.city ? { OR: cityBranches(query.city) } : {}),
       ...(query.district
-        ? { district: { equals: query.district, mode: "insensitive" } }
+        ? { district: { contains: stripAccents(query.district), mode: "insensitive" } }
         : {}),
       ...(query.state ? { state: { equals: query.state, mode: "insensitive" } } : {}),
       ...(query.category

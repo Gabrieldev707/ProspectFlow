@@ -7,6 +7,7 @@ import {
 } from "@prospectflow/shared";
 import { NotFoundError } from "../../lib/errors.js";
 import { paginate, skipTake } from "../../lib/pagination.js";
+import { cityBranches, stripAccents, textSearchBranches } from "../../lib/text-search.js";
 import {
   serializeAIAnalysis,
   serializeOpportunity,
@@ -33,13 +34,18 @@ export class OpportunityService {
           )
         : null;
     const companyFilter: Prisma.CompanyWhereInput = {
-      ...(query.search
-        ? { name: { contains: query.search, mode: "insensitive" } }
-        : {}),
-      ...(query.city ? { city: { equals: query.city, mode: "insensitive" } } : {}),
+      // Busca por nome cobre também o segmento e a cidade: quem digita
+      // "odonto campina" espera resultado, não lista vazia.
+      ...(query.search ? { OR: textSearchBranches(query.search) } : {}),
+      // Cidade e bairro usavam `equals`: digitar "campina" não achava
+      // "CAMPINA GRANDE", e qualquer palavra a mais zerava o resultado. O
+      // `mode: insensitive` resolve só a caixa — a Receita grava sem acento
+      // ("SOLANEA"), então o acento digitado também precisa ser tratado.
+      ...(query.city ? { OR: cityBranches(query.city) } : {}),
       ...(query.district
-        ? { district: { equals: query.district, mode: "insensitive" } }
+        ? { district: { contains: stripAccents(query.district), mode: "insensitive" } }
         : {}),
+      // UF tem dois caracteres — aqui exato é o certo.
       ...(query.state ? { state: { equals: query.state, mode: "insensitive" } } : {}),
       ...(query.category || query.niche
         ? {
