@@ -32,13 +32,15 @@ interface Args {
   dryRun: boolean;
   city: string | null;
   onlyMissing: boolean;
+  targeted: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
-  const args: Args = { limit: 20, dryRun: false, city: null, onlyMissing: true };
+  const args: Args = { limit: 20, dryRun: false, city: null, onlyMissing: true, targeted: false };
   for (const arg of argv) {
     if (arg === "--dry-run") args.dryRun = true;
     if (arg === "--all") args.onlyMissing = false;
+    if (arg === "--targeted") args.targeted = true;
     if (arg.startsWith("--limit=")) {
       const value = Number(arg.slice("--limit=".length));
       if (Number.isFinite(value) && value > 0) args.limit = Math.floor(value);
@@ -47,6 +49,13 @@ function parseArgs(argv: string[]): Args {
   }
   return args;
 }
+
+/**
+ * Segmentos de ticket baixo. Não é julgamento de valor sobre o negócio — é que
+ * o operador decidiu não começar por eles: o esforço de venda é o mesmo e o
+ * projeto fecha por muito menos.
+ */
+const TICKET_BAIXO = ["restaurante", "aliment", "lanchonet", "bar e ", "pizzari"];
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
@@ -58,23 +67,70 @@ async function main(): Promise<void> {
   }
 
   const prisma = getPrisma();
-  const companies = await prisma.company.findMany({
-    where: {
-      externalProvider: "receita",
-      ...(args.onlyMissing ? { rating: null } : {}),
-      ...(args.city ? { city: { contains: args.city, mode: "insensitive" } } : {})
-    },
-    select: {
-      id: true,
-      name: true,
-      city: true,
-      state: true,
-      websiteStatus: true,
-      instagramUrl: true
-    },
-    orderBy: { name: "asc" },
-    take: args.limit
-  });
+
+  /**
+   * `--targeted` gasta cada crédito onde ele pode virar decisão.
+   *
+   * Sem ele o script varria a base em ordem alfabética. O problema não é a
+   * ordem, é o que ela ignora: sem telefone o lead não é abordável, com site
+   * confirmado a nota não muda o argumento, e um restaurante enriquecido
+   * continua sendo um segmento que o operador não vai atacar. O crédito
+   * gasto nesses três casos não muda nenhuma decisão.
+   *
+   * A ordem passa a ser por score decrescente porque a distância até a faixa
+   * seguinte é o que define o retorno: um lead em 68 precisa de +8 e a nota
+   * acima de 4,5 vale exatamente isso; um lead em 30 não chega lá com nota
+   * nenhuma. Enriquecer de cima para baixo é enriquecer quem está na borda.
+   */
+  const companies = args.targeted
+    ? (
+        await prisma.opportunity.findMany({
+          where: {
+            company: {
+              externalProvider: "receita",
+              rating: null,
+              phone: { not: null },
+              websiteStatus: "NOT_FOUND_AFTER_SEARCH",
+              NOT: TICKET_BAIXO.map((termo) => ({
+                category: { contains: termo, mode: "insensitive" as const }
+              })),
+              ...(args.city ? { city: { contains: args.city, mode: "insensitive" as const } } : {})
+            }
+          },
+          select: {
+            score: true,
+            company: {
+              select: {
+                id: true,
+                name: true,
+                city: true,
+                state: true,
+                websiteStatus: true,
+                instagramUrl: true
+              }
+            }
+          },
+          orderBy: { score: "desc" },
+          take: args.limit
+        })
+      ).map((opportunity) => opportunity.company)
+    : await prisma.company.findMany({
+        where: {
+          externalProvider: "receita",
+          ...(args.onlyMissing ? { rating: null } : {}),
+          ...(args.city ? { city: { contains: args.city, mode: "insensitive" } } : {})
+        },
+        select: {
+          id: true,
+          name: true,
+          city: true,
+          state: true,
+          websiteStatus: true,
+          instagramUrl: true
+        },
+        orderBy: { name: "asc" },
+        take: args.limit
+      });
 
   console.log(
     `${companies.length} empresa(s) para enriquecer${args.dryRun ? " (DRY RUN — nada será gravado)" : ""}\n`
@@ -124,7 +180,23 @@ async function main(): Promise<void> {
       notas.push("instagram novo");
     }
 
-    if (Object.keys(data).length === 0) {
+    /**
+     * `enrichedAt` marca que a consulta ao Maps ACONTECEU, mesmo quando ela não
+     * trouxe nada novo. Sem isso, "nada novo" e "nunca conferido" ficam
+     * indistinguíveis no banco — e a tela não consegue dizer se a ausência de
+     * site foi checada uma vez ou duas. A UI vinha usando `rating` como pista
+     * disso, o que é um proxy: empresa conferida e sem nota ficava parecendo
+     * não conferida.
+     */
+    data.enrichedAt = new Date();
+
+    if (Object.keys(data).length === 1) {
+      if (!args.dryRun) {
+        await prisma.company.update({
+          where: { id: company.id },
+          data: { enrichedAt: data.enrichedAt as Date }
+        });
+      }
       console.log(`  ·  ${company.name.slice(0, 38).padEnd(38)} nada novo`);
       continue;
     }

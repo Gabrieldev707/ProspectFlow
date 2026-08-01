@@ -44,6 +44,7 @@ import {
   formatCurrencyRange,
   formatDateTime
 } from "../lib/labels.js";
+import { websiteAbsence } from "../lib/website-absence.js";
 import {
   createActivity,
   generateOpportunityDiagnosis,
@@ -189,6 +190,7 @@ export function CompanyDetailPage() {
 
   const { company, websiteAnalysis, opportunity, aiAnalyses } = detailQuery.data;
   const latestDiagnosis = aiAnalyses.find((item) => item.commercialDiagnosis);
+  const absence = websiteAbsence(company);
 
   return (
     <main className="page">
@@ -539,11 +541,25 @@ export function CompanyDetailPage() {
                   </a>
                 </div>
               ) : (
+                /* "Sem site" era uma afirmação só. Medido em 400 empresas de
+                   score alto: quando apenas a busca verificou, 45% tinham site.
+                   Esta é a tela onde se decide ligar — precisa dizer se o
+                   argumento aguenta a primeira frase da conversa. */
                 <div className="info-row">
                   <Globe size={15} />
-                  <span className="badge badge-red">Sem site</span>
+                  <span
+                    className={`badge ${absence.safeToPitch ? "badge-red" : "badge-yellow"}`}
+                    title={absence.hint}
+                  >
+                    {absence.label}
+                  </span>
                 </div>
               )}
+              {!absence.safeToPitch && !company.websiteUrl ? (
+                <p className="website-absence-warning">
+                  <ShieldAlert size={13} /> {absence.hint}
+                </p>
+              ) : null}
               {company.instagramUrl ? (
                 <div className="info-row">
                   <Instagram size={15} />

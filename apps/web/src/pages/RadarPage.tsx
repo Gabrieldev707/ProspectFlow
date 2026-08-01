@@ -31,6 +31,7 @@ import {
 } from "../hooks/use-data-engine.js";
 import { apiErrorMessage } from "../lib/api.js";
 import { loadProspectingPreferences } from "../lib/settings.js";
+import { websiteAbsence } from "../lib/website-absence.js";
 
 const CATEGORY_SUGGESTIONS = [
   "Fisioterapia",
@@ -103,10 +104,21 @@ function leadTier(company: CompanyDTO): LeadTier {
 
 const WEBSITE_VERACITY: Record<string, { label: string; tone: string }> = {
   FOUND: { label: "Site verificado", tone: "is-verified" },
-  NOT_FOUND_AFTER_SEARCH: { label: "Sem site (confirmado)", tone: "is-gap" },
   INACCESSIBLE: { label: "Site fora do ar", tone: "is-broken" },
   JS_RENDER_REQUIRED: { label: "Site exige JS", tone: "is-broken" },
   UNKNOWN: { label: "Site não verificado", tone: "is-unknown" }
+};
+
+/**
+ * NOT_FOUND_AFTER_SEARCH saiu do mapa acima porque não é UM estado: quando só
+ * a busca verificou, a afirmação erra 45% das vezes; quando o Maps confirmou,
+ * é sólida. Ver `lib/website-absence.ts`.
+ */
+const ABSENCE_TONE: Record<string, string> = {
+  found: "is-verified",
+  confirmed: "is-gap",
+  weak: "is-unknown",
+  unknown: "is-unknown"
 };
 
 type LeadFilter = "all" | "actionable" | "gap" | "verified";
@@ -114,7 +126,7 @@ type LeadFilter = "all" | "actionable" | "gap" | "verified";
 const LEAD_FILTERS: { id: LeadFilter; label: string; hint: string }[] = [
   { id: "all", label: "Todas", hint: "Tudo que o worker trouxe" },
   { id: "actionable", label: "Abordáveis", hint: "Tem telefone, WhatsApp, e-mail ou Instagram" },
-  { id: "gap", label: "Alvo: sem site", hint: "Contato + ausência de site confirmada" },
+  { id: "gap", label: "Alvo: sem site", hint: "Contato + nenhum site achado. Confira o selo de cada linha: só \"conferido 2×\" aguenta o pitch." },
   { id: "verified", label: "Site verificado", hint: "Contato + site confirmado de verdade" }
 ];
 
@@ -515,7 +527,11 @@ export function RadarPage() {
                 <div className="radar-company-list">
                   {visibleCompanies.map(({ company, radarCategory }) => {
                     const opportunity = categoryScore(radarCategory, opportunities);
-                    const veracity = WEBSITE_VERACITY[company.websiteStatus] ?? WEBSITE_VERACITY.UNKNOWN!;
+                    const absence = websiteAbsence(company);
+                    const veracity =
+                      company.websiteStatus === "NOT_FOUND_AFTER_SEARCH" || company.websiteUrl
+                        ? { label: absence.label, tone: ABSENCE_TONE[absence.tone] ?? "is-unknown" }
+                        : WEBSITE_VERACITY[company.websiteStatus] ?? WEBSITE_VERACITY.UNKNOWN!;
                     const contact = company.phone || company.whatsapp || company.email || company.instagramUrl;
                     return (
                       <article key={company.id} className={`radar-company-row tier-${leadTier(company).toLowerCase()}`}>
@@ -524,7 +540,7 @@ export function RadarPage() {
                         <button type="button" className="radar-company-main" onClick={() => setSelectedCompany(company)}><strong>{company.name}</strong><span>{company.category ?? radarCategory}</span><small><MapPin size={13} /> {[company.addressLine, company.district, company.city].filter(Boolean).join(" · ") || "Endereço não informado"}</small></button>
                         <div className="radar-company-contacts">
                           <span className={contact ? "is-confirmed" : ""}><Phone size={14} /> {contact ?? "Sem contato"}</span>
-                          <span className={`radar-veracity ${veracity.tone}`}><Globe size={14} /> {veracity.label}</span>
+                          <span className={`radar-veracity ${veracity.tone}`} title={absence.hint}><Globe size={14} /> {veracity.label}</span>
                         </div>
                         <div className="radar-company-score"><span>Score da categoria</span><strong className={opportunity ? scoreClass(opportunity) : "radar-score-unknown"}>{opportunity?.opportunityScore ?? "—"}</strong></div>
                         <div className="radar-company-actions">

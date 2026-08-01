@@ -5128,6 +5128,23 @@ p { margin: 0; }
   border-radius: 11px;
   background: #fafbfd;
 }
+/* Aviso na ficha quando a ausência de site foi verificada só pela busca —
+   a afirmação que erra 45% das vezes e queimaria o lead na primeira frase. */
+.website-absence-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  border: 1px solid #f2d9a8;
+  border-radius: 8px;
+  background: #fdf7ec;
+  color: #7a5514;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+.website-absence-warning svg { flex-shrink: 0; margin-top: 1px; }
+
 .quote-next-step strong { display: block; font-size: 13.5px; }
 .quote-next-step span { font-size: 12.5px; color: var(--ink-secondary); }
 
