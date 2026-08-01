@@ -1,5 +1,6 @@
 import { getPrisma } from "@prospectflow/database";
 import {
+  resolveUF,
   BusinessStatus,
   type ExternalCompany,
   type ExternalCompanyDetails,
@@ -51,15 +52,48 @@ export class ReceitaPlacesProvider implements PlacesProvider {
     return getPrisma();
   }
 
+  /**
+   * Descobre a UF pelo município quando o estado não foi informado.
+   *
+   * Obrigar a digitar cidade E estado é atrito puro: quem procura "Pirenópolis"
+   * sabe onde fica, e o sistema também — o município está na base.
+   *
+   * Só resolve quando NÃO há ambiguidade. Existem municípios homônimos em
+   * estados diferentes ("Bonito" aparece em MS, PE e PA); nesse caso devolve
+   * `null` e o estado passa a ser obrigatório, em vez de escolher um por conta
+   * própria e trazer a cidade errada em silêncio.
+   */
+  private async resolveUFPorMunicipio(city: string): Promise<string | null> {
+    const municipio = normalizeMunicipio(city);
+    if (!municipio) return null;
+
+    const ufs = await this.prisma.receitaEstabelecimento.findMany({
+      where: { municipio, situacaoCadastral: SITUACAO_ATIVA },
+      select: { uf: true },
+      distinct: ["uf"],
+      take: 2
+    });
+
+    return ufs.length === 1 ? ufs[0]!.uf : null;
+  }
+
   async searchCompanies(input: SearchCompaniesInput): Promise<ExternalCompany[]> {
     const cnaes = mapNicheToCnaes(input.niche, input.keywords);
     // Nicho não mapeado devolve VAZIO, não devolve lixo. Ausência de resultado
     // é honesta e visível; resultado errado envenena a proposta.
     if (cnaes.length === 0) return [];
 
+    // A UF vem do que a pessoa digitou: sigla ou nome por extenso. O corte de
+    // dois caracteres transformava "São Paulo" em "SÃ" e a busca voltava vazia.
+    // Quando não dá para reconhecer, o município decide sozinho — ver
+    // `resolveUFPorMunicipio`.
+    const uf =
+      resolveUF(input.state) ?? (await this.resolveUFPorMunicipio(input.city));
+    if (!uf) return [];
+
     const rows = await this.prisma.receitaEstabelecimento.findMany({
       where: {
-        uf: input.state.trim().toUpperCase().slice(0, 2),
+        uf,
         municipio: { equals: normalizeMunicipio(input.city), mode: "insensitive" },
         cnaePrincipal: { in: cnaes },
         situacaoCadastral: SITUACAO_ATIVA,

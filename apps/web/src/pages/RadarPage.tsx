@@ -367,8 +367,13 @@ export function RadarPage() {
         </div>
         <div className="radar-filter-grid">
           <div className="field"><label htmlFor="radar-country">País</label><input id="radar-country" className="input" value={country} onChange={(event) => setCountry(event.target.value)} /></div>
-          <div className="field"><label htmlFor="radar-state">Estado</label><input id="radar-state" className="input" placeholder="São Paulo" value={state} onChange={(event) => setState(event.target.value)} /></div>
-          <div className="field"><label htmlFor="radar-city">Cidade ou região</label><div className="input-with-icon"><MapPin size={16} /><input id="radar-city" className="input" placeholder="São Paulo" value={city} onChange={(event) => setCity(event.target.value)} /></div></div>
+          {/* O placeholder dizia "São Paulo" nos DOIS campos, e o provider cortava
+              os dois primeiros caracteres do estado: quem seguia a tela digitava
+              "São Paulo" e virava "SÃ", uma sigla que não existe. Agora o campo
+              aceita sigla ou nome, e pode ficar vazio — a cidade resolve o estado
+              sozinha quando não houver município homônimo. */}
+          <div className="field"><label htmlFor="radar-state">Estado <span className="field-hint">(opcional)</span></label><input id="radar-state" className="input" placeholder="PB ou Paraíba" value={state} onChange={(event) => setState(event.target.value)} /></div>
+          <div className="field"><label htmlFor="radar-city">Cidade ou região</label><div className="input-with-icon"><MapPin size={16} /><input id="radar-city" className="input" placeholder="Campina Grande" value={city} onChange={(event) => setCity(event.target.value)} /></div></div>
           <div className="field"><label htmlFor="radar-district">Bairro <span className="optional-label">opcional</span></label><input id="radar-district" className="input" placeholder="Moema" value={district} onChange={(event) => setDistrict(event.target.value)} /></div>
           <div className="field radar-category-field">
             <label htmlFor="radar-categories">Segmentos ou categorias</label>

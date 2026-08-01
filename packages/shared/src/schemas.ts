@@ -82,7 +82,11 @@ export type RefreshInput = z.infer<typeof refreshSchema>;
 export const createSearchSchema = z.object({
   name: z.string().min(2).max(160),
   country: z.string().min(2).max(80).default("Brasil"),
-  state: z.string().min(2).max(80),
+  // Estado opcional: obrigar cidade E estado é atrito, e o município quase
+  // sempre resolve a UF sozinho. Quando houver homônimo em estados diferentes
+  // ("Bonito" existe em MS, PE e PA), a busca devolve vazio e o estado passa a
+  // ser necessário — melhor do que escolher um por conta própria.
+  state: z.string().max(80).optional().default(""),
   city: z.string().min(2).max(120),
   district: z.string().max(120).optional().nullable(),
   latitude: z.number().min(-90).max(90).optional().nullable(),
