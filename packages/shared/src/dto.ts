@@ -505,6 +505,19 @@ export interface PaginatedDTO<T> {
   totalPages: number;
 }
 
+// Contagens do conjunto INTEIRO que casa com os filtros — não só a página
+// visível. Os cards de resumo de Oportunidades precisam disso: contar só os 20
+// itens da página dá sempre "20 de 20" porque a lista vem ordenada por score.
+export interface OpportunityListAggregates {
+  hotCount: number;
+  noWebsiteCount: number;
+  favoriteCount: number;
+}
+
+export interface OpportunityListDTO extends PaginatedDTO<OpportunityDTO> {
+  aggregates: OpportunityListAggregates;
+}
+
 export interface ApiErrorDTO {
   statusCode: number;
   error: string;

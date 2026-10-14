@@ -2,7 +2,7 @@ import { getPrisma, Prisma } from "@prospectflow/database";
 import {
   type ListOpportunitiesQuery,
   type OpportunityDTO,
-  type PaginatedDTO,
+  type OpportunityListDTO,
   type UpdateOpportunityInput
 } from "@prospectflow/shared";
 import { NotFoundError } from "../../lib/errors.js";
@@ -23,7 +23,7 @@ export class OpportunityService {
   async list(
     organizationId: string,
     query: ListOpportunitiesQuery
-  ): Promise<PaginatedDTO<OpportunityDTO>> {
+  ): Promise<OpportunityListDTO> {
     const hasWebsite = query.withoutWebsite === true ? false : query.hasWebsite;
     const websiteCompanyIds =
       query.weakWebsite === true || query.websiteDown === true
@@ -127,22 +127,33 @@ export class OpportunityService {
           ? { createdAt: query.sortOrder }
           : { score: query.sortOrder };
 
-    const [rows, total] = await Promise.all([
+    // Agregados do conjunto inteiro que casa com os filtros. Cada contagem é o
+    // `where` da lista + a condição do card, via AND para não sobrescrever um
+    // filtro de score que o operador já tenha aplicado.
+    const [rows, total, hotCount, noWebsiteCount, favoriteCount] = await Promise.all([
       this.prisma.opportunity.findMany({
         where,
         include: { company: true },
         orderBy,
         ...skipTake(query.page, query.perPage)
       }),
-      this.prisma.opportunity.count({ where })
+      this.prisma.opportunity.count({ where }),
+      this.prisma.opportunity.count({ where: { AND: [where, { score: { gte: 75 } }] } }),
+      this.prisma.opportunity.count({
+        where: { AND: [where, { company: { websiteStatus: "NOT_FOUND_AFTER_SEARCH" } }] }
+      }),
+      this.prisma.opportunity.count({ where: { AND: [where, { favorite: true }] } })
     ]);
 
-    return paginate(
-      rows.map(serializeOpportunity),
-      total,
-      query.page,
-      query.perPage
-    );
+    return {
+      ...paginate(
+        rows.map(serializeOpportunity),
+        total,
+        query.page,
+        query.perPage
+      ),
+      aggregates: { hotCount, noWebsiteCount, favoriteCount }
+    };
   }
 
   async getById(organizationId: string, opportunityId: string) {

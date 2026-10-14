@@ -18,6 +18,7 @@ import type {
   MessageTone,
   OpportunityDTO,
   OpportunityDetailDTO,
+  OpportunityListDTO,
   OpportunityTransitionOptionDTO,
   PaginatedDTO,
   TransitionOpportunityInput
@@ -34,9 +35,9 @@ export function compactQueryParams<T extends object>(params: T): Partial<T> {
 
 export async function listOpportunities(
   params: Partial<ListOpportunitiesQuery> = {}
-): Promise<PaginatedDTO<OpportunityDTO>> {
+): Promise<OpportunityListDTO> {
   return (
-    await api.get<PaginatedDTO<OpportunityDTO>>("/opportunities", {
+    await api.get<OpportunityListDTO>("/opportunities", {
       params: compactQueryParams(params)
     })
   ).data;

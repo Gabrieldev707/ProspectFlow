@@ -6,7 +6,7 @@ import {
   OpportunityStatus,
   RecommendedService
 } from "@prospectflow/shared";
-import { Search } from "lucide-react";
+import { Search, Star } from "lucide-react";
 import { PRIORITY_LABELS, SERVICE_LABELS } from "../lib/labels.js";
 import { FilterPanel } from "./FilterPanel.js";
 
@@ -68,7 +68,6 @@ const ADVANCED_FILTER_KEYS = [
   "hasWhatsapp",
   "hasInstagram",
   "hasEmail",
-  "favorite",
   "minReviews",
   "lastActivityFrom",
   "lastActivityTo",
@@ -86,7 +85,8 @@ export function OpportunityFilters({
     advancedActiveCount +
     Number(Boolean(values.search)) +
     Number(Boolean(values.status)) +
-    Number(Boolean(values.recommendedService));
+    Number(Boolean(values.recommendedService)) +
+    Number(Boolean(values.favorite));
 
   return (
     <FilterPanel
@@ -119,6 +119,13 @@ export function OpportunityFilters({
               <option value="">Todos os serviços</option>
               {Object.values(RecommendedService).map((service) => <option key={service} value={service}>{SERVICE_LABELS[service]}</option>)}
             </select>
+          </div>
+          <div className="field">
+            <label htmlFor="opportunity-favorite-quick">Favoritas</label>
+            <label className="system-filter-toggle" htmlFor="opportunity-favorite-quick">
+              <input id="opportunity-favorite-quick" type="checkbox" checked={values.favorite === "true"} onChange={(event) => onChange("favorite", event.target.checked ? "true" : "")} />
+              <span><Star size={14} aria-hidden="true" /> Somente favoritas</span>
+            </label>
           </div>
           <div className="field">
             <label htmlFor="opportunity-sort">Ordenação</label>
@@ -162,7 +169,6 @@ export function OpportunityFilters({
               <div className="field"><label htmlFor="opportunity-priority">Prioridade</label><select id="opportunity-priority" className="select" value={values.priority} onChange={(event) => onChange("priority", event.target.value)}><option value="">Todas</option>{Object.values(OpportunityPriority).map((priority) => <option key={priority} value={priority}>{PRIORITY_LABELS[priority]}</option>)}</select></div>
               <div className="field"><label htmlFor="opportunity-confidence">Confiança</label><select id="opportunity-confidence" className="select" value={values.confidence} onChange={(event) => onChange("confidence", event.target.value)}><option value="">Todas</option>{Object.values(ConfidenceLevel).map((confidence) => <option key={confidence} value={confidence}>{CONFIDENCE_LABELS[confidence]}</option>)}</select></div>
               <div className="field"><label htmlFor="opportunity-reviews">Avaliações mínimas</label><input id="opportunity-reviews" className="input" type="number" min="0" value={values.minReviews} onChange={(event) => onChange("minReviews", event.target.value)} /></div>
-              <div className="field"><label htmlFor="opportunity-favorite">Somente favoritas</label><select id="opportunity-favorite" className="select" value={values.favorite} onChange={(event) => onChange("favorite", event.target.value)}>{BOOLEAN_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></div>
             </div>
           </fieldset>
 
